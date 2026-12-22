@@ -99,7 +99,7 @@
         </Grid>
 
         <!-- Tirador del piquito (fuera del Grid clip para poder salir del cuerpo) -->
-        <Canvas Visibility="{Binding IsSelected, Converter={StaticResource BoolToVis}}"
+        <Canvas Visibility="{Binding ShowTailHandle, Converter={StaticResource BoolToVis}}"
                 IsHitTestVisible="True">
             <Thumb x:Name="TailThumb" Width="12" Height="12"
                    Canvas.Left="{Binding TailHandleX}" Canvas.Top="{Binding TailHandleY}"

@@ -29,10 +29,18 @@ public static class ComicJson
         => JsonSerializer.Serialize(document, Options);
 
     public static ComicDocument Deserialize(string json)
-        => JsonSerializer.Deserialize<ComicDocument>(json, Options)
-           ?? throw new InvalidDataException("El manifiesto JSON no pudo deserializarse (resultó nulo).");
+        => Upgrade(JsonSerializer.Deserialize<ComicDocument>(json, Options));
 
     public static ComicDocument Deserialize(Stream utf8Json)
-        => JsonSerializer.Deserialize<ComicDocument>(utf8Json, Options)
-           ?? throw new InvalidDataException("El manifiesto JSON no pudo deserializarse (resultó nulo).");
+        => Upgrade(JsonSerializer.Deserialize<ComicDocument>(utf8Json, Options));
+
+    private static ComicDocument Upgrade(ComicDocument? document)
+    {
+        if (document is null)
+        {
+            throw new InvalidDataException("El manifiesto JSON no pudo deserializarse (resultó nulo).");
+        }
+        document.UpgradeSchema();
+        return document;
+    }
 }

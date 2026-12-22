@@ -1,7 +1,7 @@
 namespace ComicLayoutEditor.Core.Models;
 
 /// <summary>
-/// Bocadillo de texto dentro de una viñeta.
+/// Bocadillo de texto (o cartela) de una página. Es independiente de las viñetas.
 /// </summary>
 public sealed class Balloon
 {
@@ -9,9 +9,21 @@ public sealed class Balloon
 
     /// <summary>
     /// Posición/tamaño del bocadillo como fracciones normalizadas [0,1]
-    /// relativas al panel que lo contiene.
+    /// relativas a la página.
     /// </summary>
     public RectD Bounds { get; set; }
+
+    /// <summary>
+    /// Orden de apilado entre bocadillos; mayor valor se dibuja por encima.
+    /// Todos los bocadillos se dibujan sobre las viñetas.
+    /// </summary>
+    public int ZIndex { get; set; }
+
+    /// <summary>
+    /// Viñeta a la que está anclado: la acompaña al moverla o redimensionarla.
+    /// <c>null</c> = libre. El anclaje no afecta al orden de apilado.
+    /// </summary>
+    public Guid? AnchorPanelId { get; set; }
 
     public BalloonShape Shape { get; set; } = BalloonShape.Oval;
 
@@ -37,14 +49,36 @@ public sealed class Balloon
 
     /// <summary>
     /// Punto del "piquito" que apunta hacia el personaje, en fracciones
-    /// normalizadas [0,1] relativas al panel. <c>null</c> si el bocadillo no tiene piquito.
+    /// normalizadas [0,1] relativas a la página. <c>null</c> si el bocadillo no tiene piquito.
     /// </summary>
     public PointD? TailPoint { get; set; }
+
+    /// <summary>
+    /// Traslada y escala el bocadillo (y su piquito) como si estuviera dibujado dentro
+    /// de un marco que pasa de <paramref name="from"/> a <paramref name="to"/>.
+    /// </summary>
+    public void FollowFrame(RectD from, RectD to)
+    {
+        var sx = from.Width > 0 ? to.Width / from.Width : 1;
+        var sy = from.Height > 0 ? to.Height / from.Height : 1;
+        var b = Bounds;
+        Bounds = new RectD(
+            to.X + (b.X - from.X) * sx,
+            to.Y + (b.Y - from.Y) * sy,
+            b.Width * sx,
+            b.Height * sy);
+        if (TailPoint is { } tail)
+        {
+            TailPoint = new PointD(to.X + (tail.X - from.X) * sx, to.Y + (tail.Y - from.Y) * sy);
+        }
+    }
 
     /// <summary>Copia profunda del bocadillo con un <see cref="Id"/> nuevo.</summary>
     public Balloon Clone() => new()
     {
         Bounds = Bounds,
+        ZIndex = ZIndex,
+        AnchorPanelId = AnchorPanelId,
         Shape = Shape,
         Text = Text,
         RichText = RichText?.Select(r => r.Clone()).ToList(),

@@ -3,7 +3,6 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-             xmlns:controls="clr-namespace:ComicLayoutEditor.App.Controls"
              mc:Ignorable="d"
              Width="{Binding Width}"
              Height="{Binding Height}"
@@ -79,26 +78,6 @@
                 </ControlTemplate>
             </Thumb.Template>
         </Thumb>
-
-        <!-- Bocadillos (encima del cuerpo del panel para captar sus propios clics) -->
-        <ItemsControl ItemsSource="{Binding Balloons}">
-            <ItemsControl.ItemsPanel>
-                <ItemsPanelTemplate>
-                    <Canvas />
-                </ItemsPanelTemplate>
-            </ItemsControl.ItemsPanel>
-            <ItemsControl.ItemContainerStyle>
-                <Style TargetType="ContentPresenter">
-                    <Setter Property="Canvas.Left" Value="{Binding Left}" />
-                    <Setter Property="Canvas.Top" Value="{Binding Top}" />
-                </Style>
-            </ItemsControl.ItemContainerStyle>
-            <ItemsControl.ItemTemplate>
-                <DataTemplate>
-                    <controls:BalloonControl />
-                </DataTemplate>
-            </ItemsControl.ItemTemplate>
-        </ItemsControl>
 
         <!-- Contorno de selección -->
         <Rectangle Stroke="DodgerBlue" StrokeThickness="1.5" StrokeDashArray="3 2"

@@ -92,6 +92,27 @@
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
 
+                        <!-- Bocadillos y cartelas: capa propia sobre todas las viñetas -->
+                        <ItemsControl ItemsSource="{Binding CurrentPage.Balloons}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <Canvas />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemContainerStyle>
+                                <Style TargetType="ContentPresenter">
+                                    <Setter Property="Canvas.Left" Value="{Binding Left}" />
+                                    <Setter Property="Canvas.Top" Value="{Binding Top}" />
+                                    <Setter Property="Panel.ZIndex" Value="{Binding ZIndex}" />
+                                </Style>
+                            </ItemsControl.ItemContainerStyle>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <controls:BalloonControl />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
                         <!-- Capa de superposición: marco de selección / nueva viñeta -->
                         <Canvas IsHitTestVisible="False">
                             <Rectangle x:Name="Marquee" Visibility="Collapsed"

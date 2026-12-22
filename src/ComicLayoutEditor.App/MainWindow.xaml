@@ -11,6 +11,7 @@
         Title="{Binding WindowTitle}" Height="720" Width="1180"
         WindowStartupLocation="CenterScreen"
         Icon="app.ico"
+        PreviewKeyDown="Window_PreviewKeyDown"
         Closing="Window_Closing">
     <Window.DataContext>
         <vm:MainWindowViewModel />
@@ -20,6 +21,8 @@
         <conv:AddOneConverter x:Key="AddOne" />
         <conv:PixelsToMillimetersConverter x:Key="PxToMm" />
         <BooleanToVisibilityConverter x:Key="BoolToVis" />
+        <CollectionViewSource x:Key="RecentFilesSource" Source="{Binding RecentFiles}" />
+        <Style x:Key="PlainMenuItem" TargetType="MenuItem" />
     </Window.Resources>
 
     <Window.InputBindings>
@@ -53,8 +56,18 @@
             <MenuItem Header="_File">
                 <MenuItem Header="_New" Command="{Binding NewDocumentCommand}" InputGestureText="Ctrl+N" />
                 <MenuItem Header="_Open..." Command="{Binding OpenDocumentCommand}" InputGestureText="Ctrl+O" />
-                <MenuItem Header="Open _Recent" ItemsSource="{Binding RecentFiles}"
-                          IsEnabled="{Binding HasRecentFiles}">
+                <MenuItem Header="Open _Recent" IsEnabled="{Binding HasRecentFiles}">
+                    <MenuItem.ItemsSource>
+                        <!-- Recientes y, al final, "Clear Recent" para no pulsarlo sin querer.
+                             Los elementos fijos llevan Style propio para que no se les
+                             aplique el ItemContainerStyle de las entradas. -->
+                        <CompositeCollection>
+                            <CollectionContainer Collection="{Binding Source={StaticResource RecentFilesSource}}" />
+                            <Separator Style="{DynamicResource {x:Static MenuItem.SeparatorStyleKey}}" />
+                            <MenuItem Header="_Clear Recent" Command="{Binding ClearRecentFilesCommand}"
+                                      Style="{StaticResource PlainMenuItem}" />
+                        </CompositeCollection>
+                    </MenuItem.ItemsSource>
                     <MenuItem.ItemContainerStyle>
                         <Style TargetType="MenuItem">
                             <Setter Property="Header" Value="{Binding FileName}" />
@@ -66,8 +79,6 @@
                         </Style>
                     </MenuItem.ItemContainerStyle>
                 </MenuItem>
-                <MenuItem Header="_Clear Recent" Command="{Binding ClearRecentFilesCommand}"
-                          IsEnabled="{Binding HasRecentFiles}" />
                 <Separator />
                 <MenuItem Header="_Save" Command="{Binding SaveDocumentCommand}" InputGestureText="Ctrl+S" />
                 <MenuItem Header="Save _As..." Command="{Binding SaveDocumentAsCommand}" InputGestureText="Ctrl+Shift+S" />
@@ -121,7 +132,7 @@
                               IsChecked="{Binding IsCreatePanelMode}"
                               ToolTip="Create panel mode: drag on the page" />
                 <Button Content="💬 New Balloon" Command="{Binding NewBalloonCommand}"
-                        ToolTip="Add a balloon to the selected panel" />
+                        ToolTip="Add a balloon to the page" />
                 <Button Content="🏷 Caption" Command="{Binding NewCaptionCommand}"
                         ToolTip="Add a narration caption (rectangle without a tail)" />
                 <Separator />
@@ -233,20 +244,27 @@
                     </ToolBar>
                 </ToolBarTray>
 
-                <ListBox ItemsSource="{Binding Pages}"
+                <Grid>
+                <ListBox x:Name="PageList"
+                         ItemsSource="{Binding Pages}"
                          SelectedItem="{Binding CurrentPage}"
-                         AlternationCount="9999"
                          HorizontalContentAlignment="Stretch"
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                         Background="Transparent" BorderThickness="0">
+                         VirtualizingPanel.ScrollUnit="Pixel"
+                         Background="Transparent" BorderThickness="0"
+                         AllowDrop="True"
+                         PreviewMouseLeftButtonDown="PageList_PreviewMouseLeftButtonDown"
+                         PreviewMouseMove="PageList_PreviewMouseMove"
+                         DragEnter="PageList_DragOver"
+                         DragOver="PageList_DragOver"
+                         DragLeave="PageList_DragLeave"
+                         Drop="PageList_Drop">
                     <ListBox.ItemTemplate>
                         <DataTemplate>
                             <StackPanel Margin="4">
                                 <TextBlock HorizontalAlignment="Center" Margin="0,0,0,2" FontSize="11">
                                     <Run Text="Page" />
-                                    <Run Text="{Binding (ItemsControl.AlternationIndex),
-                                               RelativeSource={RelativeSource AncestorType=ListBoxItem},
-                                               Converter={StaticResource AddOne}, Mode=OneWay}" />
+                                    <Run Text="{Binding Number, Mode=OneWay}" />
                                 </TextBlock>
                                 <Border Background="White" BorderBrush="#999" BorderThickness="1"
                                         HorizontalAlignment="Center">
@@ -284,6 +302,13 @@
                         </DataTemplate>
                     </ListBox.ItemTemplate>
                 </ListBox>
+
+                <!-- Línea que marca dónde caerá la página que se está arrastrando -->
+                <Canvas IsHitTestVisible="False" ClipToBounds="True">
+                    <Rectangle x:Name="PageDropIndicator" Height="3" Canvas.Left="8"
+                               Fill="#1E88E5" Visibility="Collapsed" />
+                </Canvas>
+                </Grid>
             </DockPanel>
         </Border>
 
@@ -328,6 +353,20 @@
                         <TextBlock Text="Drag it from the purple circle."
                                    TextWrapping="Wrap" Foreground="Gray" FontSize="11" Margin="0,4,0,0"
                                    Visibility="{Binding HasTail, Converter={StaticResource BoolToVis}}" />
+
+                        <CheckBox Content="Anchor to panel" Margin="0,12,0,0"
+                                  IsChecked="{Binding DataContext.SelectedBalloonAnchored, RelativeSource={RelativeSource AncestorType=Window}}"
+                                  IsEnabled="{Binding DataContext.CanAnchorSelectedBalloon, RelativeSource={RelativeSource AncestorType=Window}}" />
+                        <TextBlock Text="It follows its panel when you move or resize it. Drag it onto another panel to anchor it there."
+                                   TextWrapping="Wrap" Foreground="Gray" FontSize="11" Margin="0,4,0,0" />
+
+                        <TextBlock Text="Order" Margin="0,12,0,2" />
+                        <StackPanel Orientation="Horizontal">
+                            <Button Content="Front" Margin="0,0,4,0"
+                                    Command="{Binding DataContext.BringToFrontCommand, RelativeSource={RelativeSource AncestorType=Window}}" />
+                            <Button Content="Back"
+                                    Command="{Binding DataContext.SendToBackCommand, RelativeSource={RelativeSource AncestorType=Window}}" />
+                        </StackPanel>
                     </StackPanel>
 
                     <!-- Panel properties -->

@@ -1,7 +1,9 @@
+using System.Text.Json.Serialization;
+
 namespace ComicLayoutEditor.Core.Models;
 
 /// <summary>
-/// Viñeta dentro de una página. Puede contener una imagen y varios bocadillos.
+/// Viñeta dentro de una página. Puede contener una imagen.
 /// </summary>
 public sealed class Panel
 {
@@ -39,9 +41,15 @@ public sealed class Panel
     /// </summary>
     public PointD ImageOffset { get; set; }
 
-    public List<Balloon> Balloons { get; set; } = new();
+    /// <summary>
+    /// Solo para abrir proyectos con esquema 1, donde los bocadillos colgaban de la
+    /// viñeta (coordenadas relativas a ella). Al cargar pasan a
+    /// <see cref="Page.Balloons"/> y queda en <c>null</c>.
+    /// </summary>
+    [JsonPropertyName("balloons")]
+    public List<Balloon>? LegacyBalloons { get; set; }
 
-    /// <summary>Copia profunda de la viñeta (imagen y bocadillos) con un <see cref="Id"/> nuevo.</summary>
+    /// <summary>Copia profunda de la viñeta (imagen incluida) con un <see cref="Id"/> nuevo.</summary>
     public Panel Clone() => new()
     {
         Bounds = Bounds,
@@ -51,7 +59,6 @@ public sealed class Panel
         ImageFit = ImageFit,
         ImageRotation = ImageRotation,
         ImageZoom = ImageZoom,
-        ImageOffset = ImageOffset,
-        Balloons = Balloons.Select(b => b.Clone()).ToList()
+        ImageOffset = ImageOffset
     };
 }

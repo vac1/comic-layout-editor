@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.IO;
 using System.Linq;
 using System.Windows;
@@ -31,8 +32,8 @@ public partial class MainWindowViewModel : ObservableObject
     /// <summary>Estado de la imagen (zoom/offset) al iniciar un ajuste interactivo.</summary>
     private (PanelViewModel Panel, double Zoom, PointD Offset)? _imageAdjustStart;
 
-    /// <summary>Estado del bocadillo (rect + piquito) al iniciar un ajuste interactivo.</summary>
-    private (BalloonViewModel Balloon, RectD Rect, PointD? Tail)? _balloonStart;
+    /// <summary>Estado del bocadillo (rect, piquito y anclaje) al iniciar un ajuste interactivo.</summary>
+    private (BalloonViewModel Balloon, RectD Rect, PointD? Tail, Guid? Anchor)? _balloonStart;
 
     /// <summary>Viñetas copiadas (modelos clonados), listas para pegar. Interno a la app.</summary>
     private List<Panel>? _panelClipboard;
@@ -47,9 +48,18 @@ public partial class MainWindowViewModel : ObservableObject
         _assetStore = CreateTempAssetStore();
         Undo.Changed += (_, _) => { RefreshCommandStates(); IsDirty = true; };
         SelectedPanels.CollectionChanged += (_, _) => RefreshCommandStates();
+        Pages.CollectionChanged += (_, _) => RenumberPages();
         LoadDocument(ComicDocument.CreateNew("New comic"), _assetStore);
         DocumentTitle = "New comic";
         IsDirty = false;
+    }
+
+    private void RenumberPages()
+    {
+        for (var i = 0; i < Pages.Count; i++)
+        {
+            Pages[i].Number = i + 1;
+        }
     }
 
     private static AssetStore CreateTempAssetStore()
@@ -57,6 +67,14 @@ public partial class MainWindowViewModel : ObservableObject
         var dir = Path.Combine(ComicProjectPackage.CreateTempWorkingDirectory(), ComicProjectPackage.AssetsFolderName);
         return new AssetStore(dir);
     }
+
+    /// <summary>
+    /// Se dispara justo antes de serializar para que la vista vuelque cualquier
+    /// edición inline en curso (p. ej. un bocadillo que se está editando) a su
+    /// modelo. Sin esto, un <c>Ctrl+S</c> con el foco aún en el editor guardaría
+    /// el texto anterior porque la edición no se ha confirmado.
+    /// </summary>
+    public event EventHandler? CommitPendingEditsRequested;
 
     // ---- Identidad del documento ---------------------------------------------
 
@@ -106,6 +124,16 @@ public partial class MainWindowViewModel : ObservableObject
     /// <summary>Fuentes del sistema, para el panel de propiedades del bocadillo.</summary>
     public IReadOnlyList<string> AvailableFonts { get; } =
         Fonts.SystemFontFamilies.Select(f => f.Source).OrderBy(n => n).ToList();
+
+    // Última fuente/tamaño elegidos por el usuario (en el panel de propiedades o en
+    // la barra de formato en línea). Los nuevos bocadillos/cartelas heredan estos
+    // valores para no volver siempre al default de la clase Balloon. Se inicializan
+    // con los propios defaults de Balloon para arrancar coherentes.
+    [ObservableProperty]
+    private string _lastFontFamily = new Balloon().FontFamily;
+
+    [ObservableProperty]
+    private double _lastFontSize = new Balloon().FontSize;
 
     public Array BalloonShapes { get; } = Enum.GetValues(typeof(BalloonShape));
     public Array TextAligns { get; } = Enum.GetValues(typeof(TextAlign));
@@ -472,6 +500,10 @@ public partial class MainWindowViewModel : ObservableObject
 
     private bool SaveToPath(string path)
     {
+        // Confirma cualquier edición inline en curso (bocadillo en edición) para
+        // que su contenido llegue al modelo antes de serializar.
+        CommitPendingEditsRequested?.Invoke(this, EventArgs.Empty);
+
         try
         {
             var document = new ComicDocument
@@ -726,9 +758,17 @@ public partial class MainWindowViewModel : ObservableObject
         {
             return;
         }
+        MovePageTo(page, Pages.IndexOf(page) + delta);
+    }
+
+    /// <summary>
+    /// Mueve <paramref name="page"/> a la posición <paramref name="to"/> (índice final
+    /// en la lista), la deja seleccionada y registra el cambio para deshacer.
+    /// </summary>
+    public void MovePageTo(PageViewModel page, int to)
+    {
         var from = Pages.IndexOf(page);
-        var to = from + delta;
-        if (to < 0 || to >= Pages.Count)
+        if (from < 0 || to < 0 || to >= Pages.Count || to == from)
         {
             return;
         }
@@ -1122,18 +1162,19 @@ public partial class MainWindowViewModel : ObservableObject
 
     private void PasteBalloon(Balloon source)
     {
-        // Mismo criterio de destino que al crear un bocadillo nuevo.
-        var panel = PrimaryPanel
-            ?? SelectedBalloon?.Panel
-            ?? CurrentPage?.Panels.OrderByDescending(p => p.ZIndex).FirstOrDefault();
-        if (panel is null)
+        var page = CurrentPage;
+        if (page is null)
         {
             return;
         }
 
         var model = source.Clone();
         model.Bounds = OffsetBounds(model.Bounds);
-        // El piquito acompaña al bocadillo (mismas coordenadas normalizadas del panel).
+        if (!page.Model.Panels.Any(p => p.Id == model.AnchorPanelId))
+        {
+            model.AnchorPanelId = null; // pegado en otra página: esa viñeta no está aquí
+        }
+        // El piquito acompaña al bocadillo (mismas coordenadas normalizadas de la página).
         if (model.TailPoint is { } tail)
         {
             model.TailPoint = new PointD(
@@ -1141,10 +1182,7 @@ public partial class MainWindowViewModel : ObservableObject
                 Math.Clamp(tail.Y + PasteOffset, 0, 1));
         }
 
-        var vm = new BalloonViewModel(model, panel);
-        Undo.Do(new DelegateAction(
-            redo: () => { panel.AddBalloon(vm); SelectBalloon(vm); },
-            undo: () => { panel.RemoveBalloon(vm); if (SelectedBalloon == vm) ClearBalloonSelection(); }));
+        AddBalloon(page, model);
     }
 
     /// <summary>Desplaza un rectángulo normalizado manteniéndolo dentro de [0,1].</summary>
@@ -1157,14 +1195,23 @@ public partial class MainWindowViewModel : ObservableObject
 
     // ---- Orden Z --------------------------------------------------------------
 
-    [RelayCommand(CanExecute = nameof(HasSelection))]
+    private bool CanReorder() => HasSelection || SelectedBalloon is not null;
+
+    [RelayCommand(CanExecute = nameof(CanReorder))]
     private void BringToFront() => ApplyZOrder(toFront: true);
 
-    [RelayCommand(CanExecute = nameof(HasSelection))]
+    [RelayCommand(CanExecute = nameof(CanReorder))]
     private void SendToBack() => ApplyZOrder(toFront: false);
 
     private void ApplyZOrder(bool toFront)
     {
+        // Viñetas y bocadillos tienen órdenes independientes.
+        if (SelectedBalloon is { } balloon)
+        {
+            ApplyBalloonZOrder(balloon, toFront);
+            return;
+        }
+
         var page = CurrentPage;
         if (page is null || SelectedPanels.Count == 0)
         {
@@ -1195,6 +1242,26 @@ public partial class MainWindowViewModel : ObservableObject
         Undo.Push(new DelegateAction(
             redo: () => { foreach (var kv in newZ) kv.Key.ZIndex = kv.Value; },
             undo: () => { foreach (var kv in oldZ) kv.Key.ZIndex = kv.Value; }));
+    }
+
+    private void ApplyBalloonZOrder(BalloonViewModel balloon, bool toFront)
+    {
+        var others = balloon.Page.Balloons.Where(b => b != balloon).Select(b => b.ZIndex).ToList();
+        if (others.Count == 0)
+        {
+            return;
+        }
+
+        var oldZ = balloon.ZIndex;
+        if (toFront ? oldZ > others.Max() : oldZ < others.Min())
+        {
+            return; // ya está en ese extremo
+        }
+
+        var newZ = toFront ? others.Max() + 1 : others.Min() - 1;
+        Undo.Do(new DelegateAction(
+            redo: () => balloon.ZIndex = newZ,
+            undo: () => balloon.ZIndex = oldZ));
     }
 
     // ---- Alineación y distribución -------------------------------------------
@@ -1352,59 +1419,82 @@ public partial class MainWindowViewModel : ObservableObject
 
     // ---- Bocadillos -----------------------------------------------------------
 
-    // Los bocadillos y cartelas no dependen de la selección: basta con que haya
-    // una página con al menos una viñeta que los aloje.
-    private bool CanAddBalloon() => CurrentPage?.Panels.Count > 0;
+    // Los bocadillos y cartelas pertenecen a la página: no necesitan ninguna viñeta.
+    private bool CanAddBalloon() => CurrentPage is not null;
 
     [RelayCommand(CanExecute = nameof(CanAddBalloon))]
     private void NewBalloon()
-        => AddBalloon(new Balloon
+    {
+        var bounds = NewBalloonBounds(
+            overPanel: new RectD(0.25, 0.2, 0.5, 0.35),
+            onPage: new RectD(0.35, 0.2, 0.3, 0.14));
+        AddBalloon(CurrentPage!, new Balloon
         {
-            Bounds = new RectD(0.25, 0.2, 0.5, 0.35),
+            Bounds = bounds,
             Text = "Texto...",
-            TailPoint = new PointD(0.5, 0.72)
+            TailPoint = new PointD(bounds.X + bounds.Width / 2, bounds.Y + bounds.Height * 1.49),
+            FontFamily = LastFontFamily,
+            FontSize = LastFontSize
         });
+    }
 
     [RelayCommand(CanExecute = nameof(CanAddBalloon))]
     private void NewCaption()
-        => AddBalloon(new Balloon
+        => AddBalloon(CurrentPage!, new Balloon
         {
-            Bounds = new RectD(0.2, 0.05, 0.6, 0.16),
+            Bounds = NewBalloonBounds(
+                overPanel: new RectD(0.2, 0.05, 0.6, 0.16),
+                onPage: new RectD(0.2, 0.05, 0.6, 0.07)),
             Shape = BalloonShape.Caption,
             Text = "Narración...",
-            TailPoint = null
+            TailPoint = null,
+            FontFamily = LastFontFamily,
+            FontSize = LastFontSize
         });
 
-    private void AddBalloon(Balloon model)
+    /// <summary>
+    /// Posición inicial de un bocadillo nuevo. Con una viñeta seleccionada se coloca
+    /// encima de ella (<paramref name="overPanel"/>, relativo a la viñeta) solo por
+    /// comodidad, sin quedar ligado a ella; si no, en <paramref name="onPage"/>.
+    /// </summary>
+    private RectD NewBalloonBounds(RectD overPanel, RectD onPage)
     {
-        // Si no hay viñeta seleccionada, se aloja en la viñeta frontal de la página.
-        var panel = PrimaryPanel
-            ?? SelectedBalloon?.Panel
-            ?? CurrentPage?.Panels.OrderByDescending(p => p.ZIndex).FirstOrDefault();
-        if (panel is null)
+        if (PrimaryPanel is not { } panel || panel.Page != CurrentPage)
         {
-            return;
+            return onPage;
         }
 
-        var vm = new BalloonViewModel(model, panel);
+        var frame = panel.Model.Bounds;
+        return new RectD(
+            frame.X + overPanel.X * frame.Width,
+            frame.Y + overPanel.Y * frame.Height,
+            overPanel.Width * frame.Width,
+            overPanel.Height * frame.Height);
+    }
+
+    /// <summary>Añade el bocadillo delante de los demás y lo selecciona (con deshacer).</summary>
+    private void AddBalloon(PageViewModel page, Balloon model)
+    {
+        model.ZIndex = page.Balloons.Count == 0 ? 0 : page.Balloons.Max(b => b.ZIndex) + 1;
+        var vm = new BalloonViewModel(model, page);
 
         Undo.Do(new DelegateAction(
-            redo: () => { panel.AddBalloon(vm); SelectBalloon(vm); },
-            undo: () => { panel.RemoveBalloon(vm); if (SelectedBalloon == vm) ClearBalloonSelection(); }));
+            redo: () => { page.AddBalloon(vm); SelectBalloon(vm); },
+            undo: () => { page.RemoveBalloon(vm); if (SelectedBalloon == vm) ClearBalloonSelection(); }));
     }
 
     private void DeleteBalloon(BalloonViewModel balloon)
     {
-        var panel = balloon.Panel;
+        var page = balloon.Page;
         Undo.Do(new DelegateAction(
-            redo: () => { panel.RemoveBalloon(balloon); if (SelectedBalloon == balloon) ClearBalloonSelection(); },
-            undo: () => { panel.AddBalloon(balloon); SelectBalloon(balloon); }));
+            redo: () => { page.RemoveBalloon(balloon); if (SelectedBalloon == balloon) ClearBalloonSelection(); },
+            undo: () => { page.AddBalloon(balloon); SelectBalloon(balloon); }));
     }
 
     // Movimiento / redimensionado / piquito interactivos del bocadillo.
 
     public void BeginBalloonChange(BalloonViewModel balloon)
-        => _balloonStart = (balloon, balloon.PixelRect, balloon.Model.TailPoint);
+        => _balloonStart = (balloon, balloon.PixelRect, balloon.Model.TailPoint, balloon.Model.AnchorPanelId);
 
     public void EndBalloonChange()
     {
@@ -1427,29 +1517,30 @@ public partial class MainWindowViewModel : ObservableObject
             return;
         }
 
+        // Un bocadillo anclado que se suelta sobre otra viñeta pasa a seguir a esa.
+        var oldAnchor = start.Anchor;
+        var newAnchor = oldAnchor;
+        if (!rectSame && balloon.Page.IsAnchored(balloon.Model)
+            && balloon.Page.Model.PanelUnder(balloon.Model.Bounds) is { } under)
+        {
+            newAnchor = under.Id;
+        }
+        balloon.Model.AnchorPanelId = newAnchor;
+
         var oldRect = start.Rect;
         var oldTail = start.Tail;
         Undo.Push(new DelegateAction(
-            redo: () => { balloon.SetPixelRect(newRect); balloon.SetTail(newTail); },
-            undo: () => { balloon.SetPixelRect(oldRect); balloon.SetTail(oldTail); }));
+            redo: () => { balloon.SetPixelRect(newRect); balloon.SetTail(newTail); balloon.Model.AnchorPanelId = newAnchor; },
+            undo: () => { balloon.SetPixelRect(oldRect); balloon.SetTail(oldTail); balloon.Model.AnchorPanelId = oldAnchor; }));
     }
 
     public void MoveBalloonBy(BalloonViewModel balloon, double dx, double dy)
     {
-        // El bocadillo puede salirse de la viñeta (o quedar a caballo de su borde),
-        // pero se mantiene dentro de la página para no perderlo fuera del lienzo.
-        var (minX, minY, maxX, maxY) = PageBoundsInPanelSpace(balloon.Panel);
-        balloon.Left = Math.Clamp(balloon.Left + dx, minX, Math.Max(minX, maxX - balloon.Width));
-        balloon.Top = Math.Clamp(balloon.Top + dy, minY, Math.Max(minY, maxY - balloon.Height));
+        // Se mantiene dentro de la página para no perderlo fuera del lienzo.
+        var page = balloon.Page;
+        balloon.Left = Math.Clamp(balloon.Left + dx, 0, Math.Max(0, page.PageWidthPx - balloon.Width));
+        balloon.Top = Math.Clamp(balloon.Top + dy, 0, Math.Max(0, page.PageHeightPx - balloon.Height));
     }
-
-    /// <summary>
-    /// Límites de la página expresados en las coordenadas locales de la viñeta
-    /// (los bocadillos se posicionan relativos a su viñeta). Permite colocarlos
-    /// fuera del marco pero sin salir de la página.
-    /// </summary>
-    public static (double MinX, double MinY, double MaxX, double MaxY) PageBoundsInPanelSpace(PanelViewModel panel)
-        => (-panel.Left, -panel.Top, panel.PageWidthPx - panel.Left, panel.PageHeightPx - panel.Top);
 
     /// <summary>
     /// Registra un cambio de contenido con formato del bocadillo tras la edición inline.
@@ -1485,6 +1576,29 @@ public partial class MainWindowViewModel : ObservableObject
             }
         }
         return true;
+    }
+
+    // ---- Anclaje de bocadillos a viñetas --------------------------------------
+
+    public bool CanAnchorSelectedBalloon => SelectedBalloon?.Page.Panels.Count > 0;
+
+    /// <summary>El bocadillo seleccionado sigue a una viñeta (enlazado a la UI).</summary>
+    public bool SelectedBalloonAnchored
+    {
+        get => SelectedBalloon is { } balloon && balloon.Page.IsAnchored(balloon.Model);
+        set
+        {
+            if (SelectedBalloon is not { } balloon || value == SelectedBalloonAnchored)
+            {
+                return;
+            }
+
+            var old = balloon.Model.AnchorPanelId;
+            Guid? target = value ? balloon.Page.Model.PanelToAnchor(balloon.Model.Bounds)?.Id : null;
+            Undo.Do(new DelegateAction(
+                redo: () => balloon.Model.AnchorPanelId = target,
+                undo: () => balloon.Model.AnchorPanelId = old));
+        }
     }
 
     // ---- Imágenes -------------------------------------------------------------
@@ -1709,6 +1823,37 @@ public partial class MainWindowViewModel : ObservableObject
         OnPropertyChanged(nameof(IsNothingSelected));
     }
 
+    // Observa la fuente/tamaño del bocadillo seleccionado para recordar la última
+    // elección del usuario en el panel de propiedades (la barra en línea la registra
+    // aparte). Así los nuevos bocadillos heredan esa fuente.
+    partial void OnSelectedBalloonChanged(BalloonViewModel? oldValue, BalloonViewModel? newValue)
+    {
+        if (oldValue is not null)
+        {
+            oldValue.PropertyChanged -= OnSelectedBalloonFontChanged;
+        }
+        if (newValue is not null)
+        {
+            newValue.PropertyChanged += OnSelectedBalloonFontChanged;
+        }
+    }
+
+    private void OnSelectedBalloonFontChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (sender is not BalloonViewModel balloon)
+        {
+            return;
+        }
+        if (e.PropertyName == nameof(BalloonViewModel.FontFamily))
+        {
+            LastFontFamily = balloon.FontFamily;
+        }
+        else if (e.PropertyName == nameof(BalloonViewModel.FontSize))
+        {
+            LastFontSize = balloon.FontSize;
+        }
+    }
+
     private void RefreshCommandStates()
     {
         OnPropertyChanged(nameof(HasSelection));
@@ -1717,6 +1862,8 @@ public partial class MainWindowViewModel : ObservableObject
         OnPropertyChanged(nameof(IsNothingSelected));
         OnPropertyChanged(nameof(PrimaryPanel));
         OnPropertyChanged(nameof(SelectedImageFit));
+        OnPropertyChanged(nameof(CanAnchorSelectedBalloon));
+        OnPropertyChanged(nameof(SelectedBalloonAnchored));
         DeleteSelectedCommand.NotifyCanExecuteChanged();
         CopyCommand.NotifyCanExecuteChanged();
         CutCommand.NotifyCanExecuteChanged();

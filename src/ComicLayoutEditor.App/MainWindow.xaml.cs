@@ -1,5 +1,7 @@
 using System.ComponentModel;
 using System.Windows;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using ComicLayoutEditor.App.Infrastructure;
 using ComicLayoutEditor.App.ViewModels;
 
@@ -99,6 +101,31 @@ public partial class MainWindow : Window
         }
 
         SaveSession();
+    }
+
+    /// <summary>
+    /// La tecla Supr elimina el elemento seleccionado (misma acción que el botón
+    /// «Delete»). Se maneja en el túnel a nivel de ventana para que funcione con
+    /// independencia de dónde esté el foco tras seleccionar en el lienzo, salvo
+    /// mientras se edita texto, donde Supr debe borrar caracteres.
+    /// </summary>
+    private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Delete)
+        {
+            return;
+        }
+
+        if (Keyboard.FocusedElement is TextBoxBase)
+        {
+            return;
+        }
+
+        if (DataContext is MainWindowViewModel vm && vm.DeleteSelectedCommand.CanExecute(null))
+        {
+            vm.DeleteSelectedCommand.Execute(null);
+            e.Handled = true;
+        }
     }
 
     private void Exit_Click(object sender, RoutedEventArgs e) => Close();

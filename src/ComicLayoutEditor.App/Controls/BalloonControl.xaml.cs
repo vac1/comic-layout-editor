@@ -42,6 +42,24 @@ public partial class BalloonControl : UserControl
     private BalloonViewModel? _hooked;
     private bool _syncingToolbar;
 
+    // Contenedores cuyo Z se ha elevado durante la edición (para restaurarlos al
+    // terminar). Un valor muy alto asegura que quede por encima de los demás bocadillos.
+    private readonly List<UIElement> _raisedForEditing = new();
+    private const int EditingZIndex = 100_000;
+
+    /// <summary>
+    /// VM al que estamos suscritos para confirmar la edición antes de guardar
+    /// (solo mientras este bocadillo está en edición). Ver <see cref="BeginEdit"/>.
+    /// </summary>
+    private MainWindowViewModel? _commitHookedEditor;
+
+    /// <summary>
+    /// <c>true</c> entre <see cref="BeginEdit"/> y el volcado al modelo. Permite
+    /// que <see cref="CommitEdit"/> vuelque una sola vez por sesión y solo si de
+    /// verdad se inició una edición en este control.
+    /// </summary>
+    private bool _editSessionActive;
+
     public BalloonControl()
     {
         InitializeComponent();
@@ -50,7 +68,7 @@ public partial class BalloonControl : UserControl
 
         Loaded += (_, _) => { HookViewModel(); RebuildDocument(); };
         DataContextChanged += (_, _) => { HookViewModel(); RebuildDocument(); };
-        Unloaded += (_, _) => UnhookViewModel();
+        Unloaded += (_, _) => { UnhookViewModel(); DetachCommitHook(); RestoreZOrderAfterEditing(); };
     }
 
     private BalloonViewModel? Balloon => DataContext as BalloonViewModel;
@@ -85,6 +103,26 @@ public partial class BalloonControl : UserControl
 
     private void OnBalloonPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName == nameof(BalloonViewModel.IsEditing))
+        {
+            if (Balloon is { IsEditing: true })
+            {
+                // Al entrar en edición, elevar este bocadillo sobre los demás para
+                // que no tapen su barra de formato.
+                RaiseAboveSiblingsForEditing();
+            }
+            else
+            {
+                // La edición puede terminar por muchas vías: Enter/Escape, perder el
+                // foco, guardar, o —clave— un cambio de selección en el VM
+                // (SelectBalloon/ClearBalloonSelection ponen IsEditing=false
+                // directamente). En TODAS hay que volcar el texto vivo al modelo.
+                RestoreZOrderAfterEditing();
+                CommitEdit();
+            }
+            return;
+        }
+
         if (e.PropertyName is nameof(BalloonViewModel.Runs)
             or nameof(BalloonViewModel.FontFamily)
             or nameof(BalloonViewModel.FontFamilyValue)
@@ -133,7 +171,20 @@ public partial class BalloonControl : UserControl
         }
 
         _editStartRuns = Balloon.Runs.Select(r => r.Clone()).ToList();
+        _editSessionActive = true;
+
+        // Mientras se edita, escuchar la petición de "volcar edición pendiente"
+        // que lanza el VM justo antes de guardar. Cubre el caso de un Ctrl+S en
+        // mitad de la edición sin haber cambiado la selección (IsEditing seguiría
+        // en true, así que la transición no lo dispararía por sí sola).
+        _commitHookedEditor = Editor;
+        if (_commitHookedEditor is not null)
+        {
+            _commitHookedEditor.CommitPendingEditsRequested += OnCommitPendingEditsRequested;
+        }
+
         Balloon.IsEditing = true;
+
         Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() =>
         {
             TextEditor.Focus();
@@ -141,18 +192,47 @@ public partial class BalloonControl : UserControl
         }));
     }
 
+    private void OnCommitPendingEditsRequested(object? sender, EventArgs e) => EndEdit();
+
+    private void DetachCommitHook()
+    {
+        if (_commitHookedEditor is not null)
+        {
+            _commitHookedEditor.CommitPendingEditsRequested -= OnCommitPendingEditsRequested;
+            _commitHookedEditor = null;
+        }
+    }
+
+    /// <summary>
+    /// Solicita terminar la edición. Solo baja <see cref="BalloonViewModel.IsEditing"/>;
+    /// el volcado real ocurre en <see cref="CommitEdit"/> al observar la transición
+    /// a <c>false</c> (así un único camino sirve para teclado, foco, guardado y
+    /// cambios de selección hechos desde el VM).
+    /// </summary>
     private void EndEdit()
     {
-        if (Balloon is null || !Balloon.IsEditing)
+        if (Balloon is { IsEditing: true })
+        {
+            Balloon.IsEditing = false;
+        }
+    }
+
+    /// <summary>
+    /// Vuelca el documento vivo del editor al modelo del bocadillo. Idempotente:
+    /// actúa una sola vez por sesión de edición (guardado por <see cref="_editSessionActive"/>).
+    /// </summary>
+    private void CommitEdit()
+    {
+        if (!_editSessionActive || Balloon is null || TextEditor is null)
         {
             return;
         }
+        _editSessionActive = false;
+        DetachCommitHook();
 
         var runs = RichTextIo.FromDocument(TextEditor.Document, Balloon.Model.FontFamily, Balloon.Model.FontSize);
-        Balloon.SetRichText(runs);
-        Balloon.IsEditing = false;
+        Balloon.SetRichText(runs); // dispara RebuildDocument vía PropertyChanged(Runs)
         Editor?.CommitBalloonRichText(Balloon, _editStartRuns);
-        RebuildDocument();
     }
 
     private void TextBox_PreviewKeyDown(object sender, KeyEventArgs e)
@@ -185,6 +265,48 @@ public partial class BalloonControl : UserControl
             }
         }
         return false;
+    }
+
+    // ---- Elevación de Z durante la edición ------------------------------------
+
+    /// <summary>
+    /// Eleva el contenedor de este bocadillo sobre los demás de la página, para que
+    /// la barra de formato, que sobresale de su caja, no quede tapada. Se restaura en
+    /// <see cref="RestoreZOrderAfterEditing"/>.
+    /// </summary>
+    private void RaiseAboveSiblingsForEditing()
+    {
+        RestoreZOrderAfterEditing(); // idempotente: parte de un estado limpio
+
+        if (FindAncestor<ContentPresenter>(VisualTreeHelper.GetParent(this)) is { } host)
+        {
+            // Un valor local vence al Setter de estilo (Panel.ZIndex="{Binding ZIndex}").
+            host.SetValue(System.Windows.Controls.Panel.ZIndexProperty, EditingZIndex);
+            _raisedForEditing.Add(host);
+        }
+    }
+
+    /// <summary>Devuelve los contenedores elevados a su Z normal (el del binding).</summary>
+    private void RestoreZOrderAfterEditing()
+    {
+        foreach (var element in _raisedForEditing)
+        {
+            // Quitar el valor local deja actuar de nuevo al Setter de estilo.
+            element.ClearValue(System.Windows.Controls.Panel.ZIndexProperty);
+        }
+        _raisedForEditing.Clear();
+    }
+
+    private static T? FindAncestor<T>(DependencyObject? start) where T : DependencyObject
+    {
+        for (DependencyObject? cur = start; cur is not null; cur = VisualTreeHelper.GetParent(cur))
+        {
+            if (cur is T match)
+            {
+                return match;
+            }
+        }
+        return null;
     }
 
     // ---- Barra de formato -----------------------------------------------------
@@ -233,6 +355,10 @@ public partial class BalloonControl : UserControl
         if (FontCombo.SelectedItem is string family)
         {
             ApplyToSelection(TextElement.FontFamilyProperty, new FontFamily(family));
+            if (Editor is not null)
+            {
+                Editor.LastFontFamily = family;
+            }
         }
     }
 
@@ -245,6 +371,10 @@ public partial class BalloonControl : UserControl
         if (SizeCombo.SelectedItem is double size)
         {
             ApplyToSelection(TextElement.FontSizeProperty, size);
+            if (Editor is not null)
+            {
+                Editor.LastFontSize = size;
+            }
         }
     }
 
@@ -315,10 +445,6 @@ public partial class BalloonControl : UserControl
         if (handle.Contains('N')) top += e.VerticalChange;
         if (handle.Contains('S')) bottom += e.VerticalChange;
 
-        // Límites de la página en coordenadas locales de la viñeta: el bocadillo
-        // puede sobresalir del marco pero no salir de la página.
-        var (minX, minY, maxX, maxY) = MainWindowViewModel.PageBoundsInPanelSpace(Balloon.Panel);
-
         if (right - left < MinBalloonSize)
         {
             if (handle.Contains('W')) left = right - MinBalloonSize;
@@ -330,10 +456,11 @@ public partial class BalloonControl : UserControl
             else bottom = top + MinBalloonSize;
         }
 
-        left = Math.Max(minX, left);
-        top = Math.Max(minY, top);
-        right = Math.Min(maxX, right);
-        bottom = Math.Min(maxY, bottom);
+        // No salirse de la página.
+        left = Math.Max(0, left);
+        top = Math.Max(0, top);
+        right = Math.Min(Balloon.Page.PageWidthPx, right);
+        bottom = Math.Min(Balloon.Page.PageHeightPx, bottom);
 
         Balloon.Left = left;
         Balloon.Top = top;

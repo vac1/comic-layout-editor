@@ -10,24 +10,25 @@ using ComicLayoutEditor.Core.Models;
 namespace ComicLayoutEditor.App.ViewModels;
 
 /// <summary>
-/// ViewModel de un bocadillo. Posición/tamaño en píxeles locales del panel padre;
-/// sincroniza al modelo como fracciones normalizadas [0,1] del panel.
+/// ViewModel de un bocadillo. Posición/tamaño en píxeles de la página (escala base);
+/// sincroniza al modelo como fracciones normalizadas [0,1] de la página.
 /// </summary>
 public partial class BalloonViewModel : ObservableObject
 {
     private readonly Balloon _model;
-    private readonly PanelViewModel _panel;
+    private readonly PageViewModel _page;
     private bool _suppressSync;
 
-    public BalloonViewModel(Balloon model, PanelViewModel panel)
+    public BalloonViewModel(Balloon model, PageViewModel page)
     {
         _model = model;
-        _panel = panel;
+        _page = page;
+        _zIndex = model.ZIndex;
         RecomputeFromModel();
     }
 
     public Balloon Model => _model;
-    public PanelViewModel Panel => _panel;
+    public PageViewModel Page => _page;
     public Guid Id => _model.Id;
 
     [ObservableProperty]
@@ -43,7 +44,14 @@ public partial class BalloonViewModel : ObservableObject
     private double _height;
 
     [ObservableProperty]
+    private int _zIndex;
+
+    partial void OnZIndexChanged(int value) => _model.ZIndex = value;
+
+    [ObservableProperty]
     private bool _isSelected;
+
+    partial void OnIsSelectedChanged(bool value) => OnPropertyChanged(nameof(ShowTailHandle));
 
     [ObservableProperty]
     private bool _isEditing;
@@ -127,6 +135,9 @@ public partial class BalloonViewModel : ObservableObject
     /// <summary>Formas que admiten piquito (todas salvo cartela y grito).</summary>
     public bool SupportsTail => _model.Shape is not (BalloonShape.Caption or BalloonShape.Shout);
 
+    /// <summary>El tirador del piquito solo aparece si hay un piquito que mover.</summary>
+    public bool ShowTailHandle => IsSelected && SupportsTail && HasTail;
+
     /// <summary>
     /// Indica si el bocadillo tiene piquito. Al activarlo se coloca uno por defecto
     /// bajo el centro inferior; al desactivarlo se elimina.
@@ -153,7 +164,7 @@ public partial class BalloonViewModel : ObservableObject
 
     /// <summary>Punto del piquito en coordenadas locales del bocadillo (px), o <c>null</c>.</summary>
     public Point? TailLocal => _model.TailPoint is { } t
-        ? new Point(t.X * _panel.Width - Left, t.Y * _panel.Height - Top)
+        ? new Point(t.X * _page.PageWidthPx - Left, t.Y * _page.PageHeightPx - Top)
         : null;
 
     public double TailHandleX => (TailLocal?.X ?? Width / 2);
@@ -162,9 +173,9 @@ public partial class BalloonViewModel : ObservableObject
     /// <summary>Fija el piquito a partir de un punto en coordenadas locales del bocadillo.</summary>
     public void SetTailLocal(Point local)
     {
-        var panelX = (local.X + Left) / Math.Max(1, _panel.Width);
-        var panelY = (local.Y + Top) / Math.Max(1, _panel.Height);
-        _model.TailPoint = new PointD(panelX, panelY);
+        var pageX = (local.X + Left) / _page.PageWidthPx;
+        var pageY = (local.Y + Top) / _page.PageHeightPx;
+        _model.TailPoint = new PointD(pageX, pageY);
         RaiseTail();
     }
 
@@ -197,14 +208,14 @@ public partial class BalloonViewModel : ObservableObject
         Height = rect.Height;
     }
 
-    /// <summary>Recalcula los píxeles desde el modelo (p. ej. al redimensionar el panel).</summary>
+    /// <summary>Recalcula los píxeles desde el modelo (p. ej. al cambiar el tamaño de la página).</summary>
     public void RecomputeFromModel()
     {
         _suppressSync = true;
-        Left = _model.Bounds.X * _panel.Width;
-        Top = _model.Bounds.Y * _panel.Height;
-        Width = _model.Bounds.Width * _panel.Width;
-        Height = _model.Bounds.Height * _panel.Height;
+        Left = _model.Bounds.X * _page.PageWidthPx;
+        Top = _model.Bounds.Y * _page.PageHeightPx;
+        Width = _model.Bounds.Width * _page.PageWidthPx;
+        Height = _model.Bounds.Height * _page.PageHeightPx;
         _suppressSync = false;
         RaiseGeometry();
     }
@@ -216,10 +227,10 @@ public partial class BalloonViewModel : ObservableObject
             return;
         }
         _model.Bounds = new RectD(
-            Left / Math.Max(1, _panel.Width),
-            Top / Math.Max(1, _panel.Height),
-            Width / Math.Max(1, _panel.Width),
-            Height / Math.Max(1, _panel.Height));
+            Left / _page.PageWidthPx,
+            Top / _page.PageHeightPx,
+            Width / _page.PageWidthPx,
+            Height / _page.PageHeightPx);
     }
 
     private void RaiseGeometry()
@@ -231,6 +242,7 @@ public partial class BalloonViewModel : ObservableObject
     private void RaiseTail()
     {
         OnPropertyChanged(nameof(HasTail));
+        OnPropertyChanged(nameof(ShowTailHandle));
         OnPropertyChanged(nameof(TailLocal));
         OnPropertyChanged(nameof(OutlineGeometry));
         OnPropertyChanged(nameof(ThoughtBubblesGeometry));

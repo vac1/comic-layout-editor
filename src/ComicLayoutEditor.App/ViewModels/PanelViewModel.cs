@@ -1,5 +1,4 @@
 using System;
-using System.Collections.ObjectModel;
 using System.IO;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -17,6 +16,7 @@ public partial class PanelViewModel : ObservableObject
 {
     private readonly Panel _model;
     private readonly PageViewModel _page;
+    private bool _refreshing;
 
     public PanelViewModel(Panel model, PageViewModel page)
     {
@@ -28,36 +28,11 @@ public partial class PanelViewModel : ObservableObject
         _height = model.Bounds.Height * page.PageHeightPx;
         _zIndex = model.ZIndex;
         ReloadImage();
-        foreach (var balloon in model.Balloons)
-        {
-            Balloons.Add(new BalloonViewModel(balloon, this));
-        }
     }
 
     public Panel Model => _model;
     public PageViewModel Page => _page;
     public Guid Id => _model.Id;
-
-    /// <summary>Bocadillos contenidos en esta viñeta.</summary>
-    public ObservableCollection<BalloonViewModel> Balloons { get; } = new();
-
-    public void AddBalloon(BalloonViewModel balloon)
-    {
-        if (!Balloons.Contains(balloon))
-        {
-            Balloons.Add(balloon);
-        }
-        if (!_model.Balloons.Contains(balloon.Model))
-        {
-            _model.Balloons.Add(balloon.Model);
-        }
-    }
-
-    public void RemoveBalloon(BalloonViewModel balloon)
-    {
-        Balloons.Remove(balloon);
-        _model.Balloons.Remove(balloon.Model);
-    }
 
     public double PageWidthPx => _page.PageWidthPx;
     public double PageHeightPx => _page.PageHeightPx;
@@ -88,10 +63,6 @@ public partial class PanelViewModel : ObservableObject
         SyncModelBounds();
         OnPropertyChanged(nameof(ImageTranslateX));
         OnPropertyChanged(nameof(ImageRenderZoom));
-        foreach (var balloon in Balloons)
-        {
-            balloon.RecomputeFromModel();
-        }
     }
 
     partial void OnHeightChanged(double value)
@@ -99,10 +70,6 @@ public partial class PanelViewModel : ObservableObject
         SyncModelBounds();
         OnPropertyChanged(nameof(ImageTranslateY));
         OnPropertyChanged(nameof(ImageRenderZoom));
-        foreach (var balloon in Balloons)
-        {
-            balloon.RecomputeFromModel();
-        }
     }
 
     partial void OnZIndexChanged(int value) => _model.ZIndex = value;
@@ -295,18 +262,29 @@ public partial class PanelViewModel : ObservableObject
     /// </summary>
     public void RefreshFromModel()
     {
-        Left = _model.Bounds.X * _page.PageWidthPx;
-        Top = _model.Bounds.Y * _page.PageHeightPx;
-        Width = _model.Bounds.Width * _page.PageWidthPx;
-        Height = _model.Bounds.Height * _page.PageHeightPx;
+        // Se lee el modelo una sola vez y sin escribir en él: a medio actualizar, los
+        // píxeles mezclan el tamaño de página antiguo y el nuevo.
+        var bounds = _model.Bounds;
+        _refreshing = true;
+        Left = bounds.X * _page.PageWidthPx;
+        Top = bounds.Y * _page.PageHeightPx;
+        Width = bounds.Width * _page.PageWidthPx;
+        Height = bounds.Height * _page.PageHeightPx;
+        _refreshing = false;
     }
 
     private void SyncModelBounds()
     {
+        if (_refreshing)
+        {
+            return;
+        }
+        var previous = _model.Bounds;
         _model.Bounds = new RectD(
             Left / _page.PageWidthPx,
             Top / _page.PageHeightPx,
             Width / _page.PageWidthPx,
             Height / _page.PageHeightPx);
+        _page.MoveAnchoredBalloons(Id, previous, _model.Bounds);
     }
 }

@@ -39,7 +39,8 @@ public class ComicJsonTests
         Assert.Equal(1.75, panel.ImageZoom);
         Assert.Equal(new PointD(-0.1, 0.2), panel.ImageOffset);
 
-        var balloon = panel.Balloons[0];
+        var balloon = page1.Balloons[0];
+        Assert.Equal(3, balloon.ZIndex);
         Assert.Equal(BalloonShape.Thought, balloon.Shape);
         Assert.Equal("¡Hola, mundo!", balloon.Text);
         Assert.Equal(new PointD(0.3, 0.9), balloon.TailPoint);
@@ -47,7 +48,7 @@ public class ComicJsonTests
         // El panel vacío conserva sus nulos.
         var empty = page1.Panels[1];
         Assert.Null(empty.Image);
-        Assert.Empty(empty.Balloons);
+        Assert.Null(empty.LegacyBalloons);
 
         // La página en horizontal conserva el tamaño intercambiado.
         Assert.Equal(new SizeD(Page.A4HeightMm, Page.A4WidthMm), restored.Pages[1].SizeMm);
@@ -58,8 +59,7 @@ public class ComicJsonTests
     {
         var doc = new ComicDocument();
         var page = new Page();
-        var panel = new Panel { Bounds = new RectD(0, 0, 1, 1) };
-        panel.Balloons.Add(new Balloon
+        page.Balloons.Add(new Balloon
         {
             Text = "Hola MUNDO",
             RichText = new List<TextRun>
@@ -68,11 +68,10 @@ public class ComicJsonTests
                 new() { Text = "MUNDO", Bold = true, Italic = true, Underline = true, FontFamily = "Georgia", FontSize = 20, Color = "#E53935" }
             }
         });
-        page.Panels.Add(panel);
         doc.Pages.Add(page);
 
         var restored = ComicJson.Deserialize(ComicJson.Serialize(doc));
-        var runs = restored.Pages[0].Panels[0].Balloons[0].RichText;
+        var runs = restored.Pages[0].Balloons[0].RichText;
 
         Assert.NotNull(runs);
         Assert.Equal(2, runs!.Count);
@@ -100,10 +99,52 @@ public class ComicJsonTests
         """;
 
         var restored = ComicJson.Deserialize(json);
-        var balloon = restored.Pages[0].Panels[0].Balloons[0];
+        var balloon = restored.Pages[0].Balloons[0];
 
         Assert.Equal("Texto plano", balloon.Text);
         Assert.Null(balloon.RichText);
+    }
+
+    [Fact]
+    public void Deserialize_Schema1_MovesPanelBalloonsToPage_KeepingPlaceAndOrder()
+    {
+        // La viñeta "arriba" va primero en la lista pero tiene mayor ZIndex.
+        var json = """
+        {
+          "schemaVersion": 1,
+          "pages": [
+            { "panels": [
+              { "zIndex": 5, "bounds": { "x": 0.5, "y": 0.5, "width": 0.5, "height": 0.5 },
+                "balloons": [ { "text": "arriba" } ] },
+              { "zIndex": 1, "bounds": { "x": 0.2, "y": 0.4, "width": 0.5, "height": 0.25 },
+                "balloons": [ {
+                  "text": "abajo",
+                  "bounds": { "x": 0.5, "y": -0.4, "width": 0.4, "height": 0.8 },
+                  "tailPoint": { "x": 1, "y": 2 }
+                } ] }
+            ] }
+          ]
+        }
+        """;
+
+        var restored = ComicJson.Deserialize(json);
+        var page = restored.Pages[0];
+
+        Assert.Equal(ComicDocument.CurrentSchemaVersion, restored.SchemaVersion);
+        Assert.All(page.Panels, p => Assert.Null(p.LegacyBalloons));
+        Assert.Equal(new[] { "abajo", "arriba" }, page.Balloons.OrderBy(b => b.ZIndex).Select(b => b.Text));
+
+        var balloon = page.Balloons.Single(b => b.Text == "abajo");
+        Assert.Equal(0.45, balloon.Bounds.X, 10);
+        Assert.Equal(0.30, balloon.Bounds.Y, 10);
+        Assert.Equal(0.20, balloon.Bounds.Width, 10);
+        Assert.Equal(0.20, balloon.Bounds.Height, 10);
+        Assert.Equal(0.70, balloon.TailPoint!.Value.X, 10);
+        Assert.Equal(0.90, balloon.TailPoint!.Value.Y, 10);
+
+        // Volver a guardar y abrir no duplica ni desplaza nada.
+        var saved = ComicJson.Serialize(restored);
+        Assert.Equal(saved, ComicJson.Serialize(ComicJson.Deserialize(saved)));
     }
 
     [Fact]

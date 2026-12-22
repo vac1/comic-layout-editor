@@ -16,7 +16,7 @@ public readonly record struct SizeD(double Width, double Height);
 /// <remarks>
 /// En el modelo, los <c>Bounds</c> de una <see cref="Panel"/> se expresan como
 /// fracciones normalizadas [0,1] relativas a la página, y los de un
-/// <see cref="Balloon"/> como fracciones normalizadas [0,1] relativas al panel.
+/// <see cref="Balloon"/> también son fracciones normalizadas [0,1] relativas a la página.
 /// Esto mantiene la maqueta independiente de la resolución/escala de dibujo.
 /// </remarks>
 public readonly record struct RectD(double X, double Y, double Width, double Height)

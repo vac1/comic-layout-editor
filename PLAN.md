@@ -41,6 +41,7 @@ Page
   Id: Guid
   SizeMm: (210, 297)          # A4, orientación configurable
   Panels: List<Panel>
+  Balloons: List<Balloon>      # capa propia sobre las viñetas
 
 Panel
   Id: Guid
@@ -49,11 +50,12 @@ Panel
   ZIndex: int
   Image: ImageRef?             # referencia a archivo en assets/
   ImageFit: enum (Cover, Contain, Stretch)
-  Balloons: List<Balloon>
 
 Balloon
   Id: Guid
-  Bounds: Rect                 # posición/tamaño relativo al panel
+  Bounds: Rect                 # posición/tamaño relativo a la página
+  ZIndex: int                   # orden entre bocadillos
+  AnchorPanelId: Guid?          # viñeta a la que sigue (opcional)
   Shape: enum (Oval, Rounded, Rect, Thought, Shout)
   Text: string
   FontFamily, FontSize, TextAlign
