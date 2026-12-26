@@ -91,7 +91,16 @@ public partial class BalloonViewModel : ObservableObject
     public BalloonShape Shape
     {
         get => _model.Shape;
-        set { if (_model.Shape != value) { _model.Shape = value; OnPropertyChanged(); OnPropertyChanged(nameof(SupportsTail)); RaiseGeometry(); } }
+        set { if (_model.Shape != value) { _model.Shape = value; OnPropertyChanged(); OnPropertyChanged(nameof(SupportsTail)); OnPropertyChanged(nameof(IsCaption)); OnPropertyChanged(nameof(BorderWidth)); RaiseGeometry(); } }
+    }
+
+    public bool IsCaption => _model.Shape == BalloonShape.Caption;
+
+    /// <summary>Grosor del borde que se dibuja; solo las cartelas pueden cambiarlo.</summary>
+    public double BorderWidth
+    {
+        get => IsCaption ? _model.BorderWidth : Balloon.DefaultBorderWidth;
+        set { if (IsCaption && _model.BorderWidth != value) { _model.BorderWidth = value; OnPropertyChanged(); } }
     }
 
     public string FontFamily

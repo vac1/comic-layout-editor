@@ -116,17 +116,28 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (Keyboard.FocusedElement is TextBoxBase)
+        // Un texto de solo lectura no cuenta: el de un bocadillo conserva el foco
+        // después de editarlo.
+        if (Keyboard.FocusedElement is TextBoxBase { IsReadOnly: false })
         {
             return;
         }
 
-        if (DataContext is MainWindowViewModel vm && vm.DeleteSelectedCommand.CanExecute(null))
+        if (DataContext is MainWindowViewModel vm
+            && vm.SelectedBalloon?.IsEditing != true // p. ej. foco en la barra de formato
+            && vm.DeleteSelectedCommand.CanExecute(null))
         {
             vm.DeleteSelectedCommand.Execute(null);
             e.Handled = true;
         }
     }
+
+    // Un arrastre del deslizador de tamaño cuenta como un solo paso de deshacer.
+    private void FontSizeSlider_DragStarted(object sender, DragStartedEventArgs e)
+        => (DataContext as MainWindowViewModel)?.BeginFontSizeChange();
+
+    private void FontSizeSlider_DragCompleted(object sender, DragCompletedEventArgs e)
+        => (DataContext as MainWindowViewModel)?.EndFontSizeChange();
 
     private void Exit_Click(object sender, RoutedEventArgs e) => Close();
 

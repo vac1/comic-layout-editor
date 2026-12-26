@@ -63,7 +63,7 @@
                     <Grid Width="{Binding Width}" Height="{Binding Height}">
                         <Canvas>
                             <Path Data="{Binding ThoughtBubblesGeometry}" Fill="White" Stroke="Black" StrokeThickness="1.5" />
-                            <Path Data="{Binding OutlineGeometry}" Fill="White" Stroke="Black" StrokeThickness="1.5" />
+                            <Path Data="{Binding OutlineGeometry}" Fill="White" Stroke="Black" StrokeThickness="{Binding BorderWidth}" />
                         </Canvas>
                         <TextBlock infra:RichTextRenderer.Runs="{Binding Runs}"
                                    FontFamily="{Binding FontFamilyValue}"

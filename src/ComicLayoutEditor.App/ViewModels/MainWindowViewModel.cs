@@ -1534,12 +1534,24 @@ public partial class MainWindowViewModel : ObservableObject
             undo: () => { balloon.SetPixelRect(oldRect); balloon.SetTail(oldTail); balloon.Model.AnchorPanelId = oldAnchor; }));
     }
 
-    public void MoveBalloonBy(BalloonViewModel balloon, double dx, double dy)
+    /// <param name="snap">
+    /// Ajustar las cartelas a la rejilla (si está activado). Solo al arrastrar: con las
+    /// flechas se busca precisión, y un paso de 1 px volvería siempre a la misma línea.
+    /// </param>
+    public void MoveBalloonBy(BalloonViewModel balloon, double dx, double dy, bool snap = false)
     {
+        var left = balloon.Left + dx;
+        var top = balloon.Top + dy;
+        if (snap && balloon.Shape == BalloonShape.Caption)
+        {
+            left = Snap(left);
+            top = Snap(top);
+        }
+
         // Se mantiene dentro de la página para no perderlo fuera del lienzo.
         var page = balloon.Page;
-        balloon.Left = Math.Clamp(balloon.Left + dx, 0, Math.Max(0, page.PageWidthPx - balloon.Width));
-        balloon.Top = Math.Clamp(balloon.Top + dy, 0, Math.Max(0, page.PageHeightPx - balloon.Height));
+        balloon.Left = Math.Clamp(left, 0, Math.Max(0, page.PageWidthPx - balloon.Width));
+        balloon.Top = Math.Clamp(top, 0, Math.Max(0, page.PageHeightPx - balloon.Height));
     }
 
     /// <summary>
@@ -1579,6 +1591,145 @@ public partial class MainWindowViewModel : ObservableObject
     }
 
     // ---- Anclaje de bocadillos a viñetas --------------------------------------
+
+    /// <summary>Grosores de borde que se ofrecen para las cartelas; 0 = sin borde.</summary>
+    public double[] BorderWidths { get; } = { 0, 0.5, 1, Balloon.DefaultBorderWidth, 2, 3, 4, 6, 8 };
+
+    // Propiedades del panel lateral. La vista no escribe directamente en el bocadillo
+    // para que cada cambio se pueda deshacer (y marque el documento como modificado).
+
+    public BalloonShape SelectedBalloonShape
+    {
+        get => SelectedBalloon?.Shape ?? BalloonShape.Oval;
+        set => ChangeSelectedBalloon(b => b.Shape, (b, v) => b.Shape = v, value);
+    }
+
+    public string? SelectedBalloonFontFamily
+    {
+        get => SelectedBalloon?.FontFamily;
+        set
+        {
+            if (!string.IsNullOrWhiteSpace(value))
+            {
+                ChangeSelectedBalloon(b => b.FontFamily, (b, v) => b.FontFamily = v, value);
+            }
+        }
+    }
+
+    public double SelectedBalloonFontSize
+    {
+        get => SelectedBalloon?.FontSize ?? 12;
+        set
+        {
+            // Mientras se arrastra el deslizador solo se aplica; el paso de deshacer
+            // se registra al soltar (EndFontSizeChange).
+            if (_fontSizeStart is { } start)
+            {
+                start.Balloon.FontSize = value;
+            }
+            else
+            {
+                ChangeSelectedBalloon(b => b.FontSize, (b, v) => b.FontSize = v, value);
+            }
+        }
+    }
+
+    public TextAlign SelectedBalloonTextAlign
+    {
+        get => SelectedBalloon?.TextAlign ?? TextAlign.Center;
+        set => ChangeSelectedBalloon(b => b.TextAlign, (b, v) => b.TextAlign = v, value);
+    }
+
+    public bool SelectedBalloonHasTail
+    {
+        get => SelectedBalloon?.HasTail == true;
+        set
+        {
+            if (SelectedBalloon is not { } balloon || value == balloon.HasTail)
+            {
+                return;
+            }
+
+            var oldTail = balloon.Model.TailPoint;
+            balloon.HasTail = value;
+            var newTail = balloon.Model.TailPoint;
+            Undo.Push(new DelegateAction(
+                redo: () => balloon.SetTail(newTail),
+                undo: () => balloon.SetTail(oldTail)));
+        }
+    }
+
+    public double SelectedBalloonBorderWidth
+    {
+        get => SelectedBalloon?.BorderWidth ?? Balloon.DefaultBorderWidth;
+        set
+        {
+            if (SelectedBalloon is { IsCaption: true })
+            {
+                ChangeSelectedBalloon(b => b.BorderWidth, (b, v) => b.BorderWidth = v, value);
+            }
+        }
+    }
+
+    private void ChangeSelectedBalloon<T>(
+        Func<BalloonViewModel, T> get, Action<BalloonViewModel, T> set, T value)
+    {
+        if (SelectedBalloon is not { } balloon)
+        {
+            return;
+        }
+
+        var old = get(balloon);
+        if (EqualityComparer<T>.Default.Equals(old, value))
+        {
+            return;
+        }
+
+        Undo.Do(new DelegateAction(
+            redo: () => set(balloon, value),
+            undo: () => set(balloon, old)));
+    }
+
+    private (BalloonViewModel Balloon, double Size)? _fontSizeStart;
+
+    public void BeginFontSizeChange()
+    {
+        if (SelectedBalloon is { } balloon)
+        {
+            _fontSizeStart = (balloon, balloon.FontSize);
+        }
+    }
+
+    public void EndFontSizeChange()
+    {
+        if (_fontSizeStart is not { } start)
+        {
+            return;
+        }
+        _fontSizeStart = null;
+
+        var balloon = start.Balloon;
+        var oldSize = start.Size;
+        var newSize = balloon.FontSize;
+        if (Math.Abs(newSize - oldSize) < Epsilon)
+        {
+            return;
+        }
+
+        Undo.Push(new DelegateAction(
+            redo: () => balloon.FontSize = newSize,
+            undo: () => balloon.FontSize = oldSize));
+    }
+
+    private void RaiseSelectedBalloonProperties()
+    {
+        OnPropertyChanged(nameof(SelectedBalloonShape));
+        OnPropertyChanged(nameof(SelectedBalloonFontFamily));
+        OnPropertyChanged(nameof(SelectedBalloonFontSize));
+        OnPropertyChanged(nameof(SelectedBalloonTextAlign));
+        OnPropertyChanged(nameof(SelectedBalloonHasTail));
+        OnPropertyChanged(nameof(SelectedBalloonBorderWidth));
+    }
 
     public bool CanAnchorSelectedBalloon => SelectedBalloon?.Page.Panels.Count > 0;
 
@@ -1821,6 +1972,7 @@ public partial class MainWindowViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(HasPanelSelection));
         OnPropertyChanged(nameof(IsNothingSelected));
+        RaiseSelectedBalloonProperties();
     }
 
     // Observa la fuente/tamaño del bocadillo seleccionado para recordar la última
@@ -1864,6 +2016,7 @@ public partial class MainWindowViewModel : ObservableObject
         OnPropertyChanged(nameof(SelectedImageFit));
         OnPropertyChanged(nameof(CanAnchorSelectedBalloon));
         OnPropertyChanged(nameof(SelectedBalloonAnchored));
+        RaiseSelectedBalloonProperties();
         DeleteSelectedCommand.NotifyCanExecuteChanged();
         CopyCommand.NotifyCanExecuteChanged();
         CutCommand.NotifyCanExecuteChanged();

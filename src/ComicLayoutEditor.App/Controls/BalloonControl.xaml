@@ -32,7 +32,7 @@
              puede sobresalir del rectángulo del bocadillo sin que WPF lo recorte. -->
         <Canvas IsHitTestVisible="False">
             <Path Data="{Binding ThoughtBubblesGeometry}" Fill="White" Stroke="Black" StrokeThickness="1.5" />
-            <Path Data="{Binding OutlineGeometry}" Fill="White" Stroke="Black" StrokeThickness="1.5" />
+            <Path Data="{Binding OutlineGeometry}" Fill="White" Stroke="Black" StrokeThickness="{Binding BorderWidth}" />
         </Canvas>
 
         <!-- Texto con formato (editable inline). El documento se construye en código
@@ -116,9 +116,9 @@
         </Canvas>
 
         <!-- Barra de formato de texto (solo al editar). En un Canvas para poder salir
-             de la caja del bocadillo y colocarse encima. -->
+             de la caja del bocadillo; su posición la fija PlaceFormatBar. -->
         <Canvas Visibility="{Binding IsEditing, Converter={StaticResource BoolToVis}}">
-            <Border Canvas.Top="-40" Canvas.Left="0" Background="White"
+            <Border x:Name="FormatBar" Background="White"
                     BorderBrush="#B0B0B0" BorderThickness="1" CornerRadius="3" Padding="3"
                     SnapsToDevicePixels="True">
                 <Border.Effect>

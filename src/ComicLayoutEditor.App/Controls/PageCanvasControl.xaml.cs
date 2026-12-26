@@ -55,6 +55,19 @@ public partial class PageCanvasControl : UserControl
         }
     }
 
+    /// <summary>
+    /// Pinchar en el lienzo le da el foco de teclado, para que Supr y las flechas actúen
+    /// sobre lo seleccionado y no sobre el último campo de texto usado.
+    /// </summary>
+    private void PageCanvasControl_PreviewMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        // Durante la edición no: se cerraría al usar la barra de formato.
+        if (Editor?.SelectedBalloon?.IsEditing != true)
+        {
+            Focus();
+        }
+    }
+
     private void OnFitToWindowRequested(object? sender, EventArgs e) => FitToWindow();
 
     private void Scroller_ScrollChanged(object sender, ScrollChangedEventArgs e) => UpdateRulers();

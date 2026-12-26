@@ -7,6 +7,9 @@
              mc:Ignorable="d"
              Background="#4A4A4A"
              Loaded="PageCanvasControl_Loaded"
+             Focusable="True"
+             FocusVisualStyle="{x:Null}"
+             PreviewMouseDown="PageCanvasControl_PreviewMouseDown"
              d:DesignHeight="600" d:DesignWidth="800">
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVis" />

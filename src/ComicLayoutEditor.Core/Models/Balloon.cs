@@ -27,6 +27,14 @@ public sealed class Balloon
 
     public BalloonShape Shape { get; set; } = BalloonShape.Oval;
 
+    public const double DefaultBorderWidth = 1.5;
+
+    /// <summary>
+    /// Grosor del borde de una cartela, en píxeles de página; 0 = sin borde.
+    /// Las demás formas lo ignoran y usan <see cref="DefaultBorderWidth"/>.
+    /// </summary>
+    public double BorderWidth { get; set; } = DefaultBorderWidth;
+
     /// <summary>
     /// Texto plano del bocadillo. Se mantiene como proyección/plano de respaldo de
     /// <see cref="RichText"/> (concatenación de sus fragmentos) y para compatibilidad
@@ -80,6 +88,7 @@ public sealed class Balloon
         ZIndex = ZIndex,
         AnchorPanelId = AnchorPanelId,
         Shape = Shape,
+        BorderWidth = BorderWidth,
         Text = Text,
         RichText = RichText?.Select(r => r.Clone()).ToList(),
         FontFamily = FontFamily,

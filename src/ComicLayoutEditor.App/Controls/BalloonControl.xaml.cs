@@ -110,6 +110,7 @@ public partial class BalloonControl : UserControl
                 // Al entrar en edición, elevar este bocadillo sobre los demás para
                 // que no tapen su barra de formato.
                 RaiseAboveSiblingsForEditing();
+                PlaceFormatBar();
             }
             else
             {
@@ -311,6 +312,36 @@ public partial class BalloonControl : UserControl
 
     // ---- Barra de formato -----------------------------------------------------
 
+    /// <summary>
+    /// Coloca la barra de formato encima del bocadillo o, si ahí no cabe, debajo, sin
+    /// que se salga de la página (que recorta todo lo que sobresale).
+    /// </summary>
+    private void PlaceFormatBar()
+    {
+        if (Balloon is not { } balloon)
+        {
+            return;
+        }
+
+        const double gap = 4;
+        FormatBar.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        var bar = FormatBar.DesiredSize;
+        var page = balloon.Page;
+
+        var top = -(bar.Height + gap);
+        if (balloon.Top + top < 0)
+        {
+            var below = balloon.Height + gap;
+            // Si tampoco cabe debajo (bocadillo casi tan alto como la página), dentro.
+            top = balloon.Top + below + bar.Height <= page.PageHeightPx ? below : gap - balloon.Top;
+        }
+
+        var left = Math.Max(-balloon.Left, Math.Min(0, page.PageWidthPx - balloon.Left - bar.Width));
+
+        Canvas.SetTop(FormatBar, top);
+        Canvas.SetLeft(FormatBar, left);
+    }
+
     private void TextEditor_SelectionChanged(object sender, RoutedEventArgs e)
     {
         if (Balloon is null || !Balloon.IsEditing || _syncingToolbar)
@@ -411,7 +442,7 @@ public partial class BalloonControl : UserControl
     {
         if (Balloon is not null)
         {
-            Editor?.MoveBalloonBy(Balloon, e.HorizontalChange, e.VerticalChange);
+            Editor?.MoveBalloonBy(Balloon, e.HorizontalChange, e.VerticalChange, snap: true);
         }
     }
 
@@ -444,6 +475,15 @@ public partial class BalloonControl : UserControl
         if (handle.Contains('E')) right += e.HorizontalChange;
         if (handle.Contains('N')) top += e.VerticalChange;
         if (handle.Contains('S')) bottom += e.VerticalChange;
+
+        // Las cartelas ajustan a la rejilla los lados que se mueven, como las viñetas.
+        if (Balloon.Shape == BalloonShape.Caption && Editor is { } editor)
+        {
+            if (handle.Contains('W')) left = editor.Snap(left);
+            if (handle.Contains('E')) right = editor.Snap(right);
+            if (handle.Contains('N')) top = editor.Snap(top);
+            if (handle.Contains('S')) bottom = editor.Snap(bottom);
+        }
 
         if (right - left < MinBalloonSize)
         {
