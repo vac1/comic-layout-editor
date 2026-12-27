@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Shapes;
 using ComicLayoutEditor.App.ViewModels;
@@ -203,6 +204,31 @@ public partial class PageCanvasControl : UserControl
             }
         }
     }
+
+    // ---- Piquito --------------------------------------------------------------
+
+    private void TailThumb_DragStarted(object sender, DragStartedEventArgs e)
+    {
+        if (Editor is { SelectedBalloon: { } balloon } editor)
+        {
+            editor.BeginBalloonChange(balloon);
+        }
+    }
+
+    private void TailThumb_DragDelta(object sender, DragDeltaEventArgs e)
+    {
+        // Se parte de la posición del tirador (siempre dentro de la página), no de la
+        // punta: así un piquito que haya quedado fuera vuelve al primer arrastre.
+        if (Editor?.SelectedBalloon is { } balloon)
+        {
+            balloon.SetTailLocal(new Point(
+                balloon.TailHandleX - balloon.Left + e.HorizontalChange,
+                balloon.TailHandleY - balloon.Top + e.VerticalChange));
+        }
+    }
+
+    private void TailThumb_DragCompleted(object sender, DragCompletedEventArgs e)
+        => Editor?.EndBalloonChange();
 
     // ---- Soltar imagen desde disco en zona vacía: crea una viñeta que la aloja ----
 

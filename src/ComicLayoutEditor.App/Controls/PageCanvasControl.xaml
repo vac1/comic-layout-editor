@@ -116,6 +116,24 @@
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
 
+                        <!-- Tirador del piquito del bocadillo seleccionado. Va en su propia capa
+                             para que ningún otro bocadillo pueda taparlo. -->
+                        <Canvas DataContext="{Binding SelectedBalloon}"
+                                Visibility="{Binding ShowTailHandle, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}">
+                            <Thumb Width="12" Height="12" Margin="-6,-6,0,0"
+                                   Canvas.Left="{Binding TailHandleX}" Canvas.Top="{Binding TailHandleY}"
+                                   Cursor="Cross"
+                                   DragStarted="TailThumb_DragStarted"
+                                   DragDelta="TailThumb_DragDelta"
+                                   DragCompleted="TailThumb_DragCompleted">
+                                <Thumb.Template>
+                                    <ControlTemplate TargetType="Thumb">
+                                        <Ellipse Fill="MediumPurple" Stroke="White" StrokeThickness="1.5" />
+                                    </ControlTemplate>
+                                </Thumb.Template>
+                            </Thumb>
+                        </Canvas>
+
                         <!-- Capa de superposición: marco de selección / nueva viñeta -->
                         <Canvas IsHitTestVisible="False">
                             <Rectangle x:Name="Marquee" Visibility="Collapsed"

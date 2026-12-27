@@ -18,7 +18,8 @@ namespace ComicLayoutEditor.App.Controls;
 /// <summary>
 /// Control visual de un bocadillo: forma con piquito, edición de texto con formato
 /// (negrita/cursiva/subrayado, fuente, tamaño y color por fragmento) y tiradores
-/// para mover, redimensionar y ajustar el piquito.
+/// para mover y redimensionar (el tirador del piquito está en
+/// <see cref="PageCanvasControl"/>).
 /// </summary>
 public partial class BalloonControl : UserControl
 {
@@ -506,26 +507,5 @@ public partial class BalloonControl : UserControl
         Balloon.Top = top;
         Balloon.Width = Math.Max(MinBalloonSize, right - left);
         Balloon.Height = Math.Max(MinBalloonSize, bottom - top);
-    }
-
-    // ---- Piquito --------------------------------------------------------------
-
-    private void TailThumb_DragStarted(object sender, DragStartedEventArgs e)
-    {
-        if (Balloon is not null)
-        {
-            Editor?.BeginBalloonChange(Balloon);
-        }
-    }
-
-    private void TailThumb_DragDelta(object sender, DragDeltaEventArgs e)
-    {
-        if (Balloon is null)
-        {
-            return;
-        }
-
-        var current = Balloon.TailLocal ?? new Point(Balloon.Width / 2, Balloon.Height + 20);
-        Balloon.SetTailLocal(new Point(current.X + e.HorizontalChange, current.Y + e.VerticalChange));
     }
 }

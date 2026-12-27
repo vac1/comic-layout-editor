@@ -56,6 +56,8 @@ public partial class BalloonViewModel : ObservableObject
     [ObservableProperty]
     private bool _isEditing;
 
+    partial void OnIsEditingChanged(bool value) => OnPropertyChanged(nameof(ShowTailHandle));
+
     partial void OnLeftChanged(double value) { SyncBounds(); RaiseGeometry(); }
     partial void OnTopChanged(double value) { SyncBounds(); RaiseGeometry(); }
     partial void OnWidthChanged(double value) { SyncBounds(); RaiseGeometry(); }
@@ -145,7 +147,7 @@ public partial class BalloonViewModel : ObservableObject
     public bool SupportsTail => _model.Shape is not (BalloonShape.Caption or BalloonShape.Shout);
 
     /// <summary>El tirador del piquito solo aparece si hay un piquito que mover.</summary>
-    public bool ShowTailHandle => IsSelected && SupportsTail && HasTail;
+    public bool ShowTailHandle => IsSelected && !IsEditing && SupportsTail && HasTail;
 
     /// <summary>
     /// Indica si el bocadillo tiene piquito. Al activarlo se coloca uno por defecto
@@ -176,8 +178,14 @@ public partial class BalloonViewModel : ObservableObject
         ? new Point(t.X * _page.PageWidthPx - Left, t.Y * _page.PageHeightPx - Top)
         : null;
 
-    public double TailHandleX => (TailLocal?.X ?? Width / 2);
-    public double TailHandleY => (TailLocal?.Y ?? Height + 20);
+    /// <summary>
+    /// Posición del tirador en píxeles de página: la punta del piquito, retenida dentro
+    /// de la página para que siempre se pueda agarrar.
+    /// </summary>
+    public double TailHandleX => ClampToPage(Left + (TailLocal?.X ?? Width / 2), _page.PageWidthPx);
+    public double TailHandleY => ClampToPage(Top + (TailLocal?.Y ?? Height + 20), _page.PageHeightPx);
+
+    private static double ClampToPage(double value, double size) => Math.Clamp(value, 6, Math.Max(6, size - 6));
 
     /// <summary>Fija el piquito a partir de un punto en coordenadas locales del bocadillo.</summary>
     public void SetTailLocal(Point local)
