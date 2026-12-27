@@ -675,6 +675,60 @@ public partial class MainWindowViewModel : ObservableObject
         }
     }
 
+    [RelayCommand(CanExecute = nameof(HasPages))]
+    private void ExportEpub()
+    {
+        var title = string.IsNullOrWhiteSpace(DocumentTitle) ? "comic" : DocumentTitle;
+        var dialog = new SaveFileDialog
+        {
+            Title = "Export to EPUB",
+            Filter = "EPUB Book (*.epub)|*.epub",
+            DefaultExt = ".epub",
+            FileName = title
+        };
+        if (dialog.ShowDialog() != true)
+        {
+            return;
+        }
+
+        try
+        {
+            DocumentExport.SaveToEpub(Pages.ToList(), dialog.FileName, title);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            MessageBox.Show($"Could not export the EPUB:\n{ex.Message}",
+                "Export to EPUB", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(HasPages))]
+    private void ExportCbz()
+    {
+        var title = string.IsNullOrWhiteSpace(DocumentTitle) ? "comic" : DocumentTitle;
+        var dialog = new SaveFileDialog
+        {
+            Title = "Export to CBZ",
+            Filter = "Comic Book Archive (*.cbz)|*.cbz",
+            DefaultExt = ".cbz",
+            FileName = title
+        };
+        if (dialog.ShowDialog() != true)
+        {
+            return;
+        }
+
+        try
+        {
+            DocumentExport.SaveToCbz(Pages.ToList(), dialog.FileName);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            MessageBox.Show($"Could not export the CBZ:\n{ex.Message}",
+                "Export to CBZ", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
     // ---- Gestión de páginas ---------------------------------------------------
 
     public int CurrentPageIndex => CurrentPage is null ? -1 : Pages.IndexOf(CurrentPage);
@@ -686,7 +740,9 @@ public partial class MainWindowViewModel : ObservableObject
     [RelayCommand]
     private void AddPage()
     {
-        var page = new PageViewModel(Page.CreateA4(CurrentPage?.IsLandscape ?? false), _assetStore);
+        // La página nueva hereda el tamaño y la orientación de la actual.
+        var model = new Page { SizeMm = CurrentPage?.SizeMm ?? Page.A4Size };
+        var page = new PageViewModel(model, _assetStore);
         InsertPage(page, CurrentPageIndex + 1);
     }
 
@@ -777,6 +833,29 @@ public partial class MainWindowViewModel : ObservableObject
             undo: () => { Pages.Move(to, from); CurrentPage = page; RefreshPageCommandStates(); }));
     }
 
+    [RelayCommand]
+    private void UseA4Size() => SetPageSize(Page.A4Size);
+
+    [RelayCommand]
+    private void UseEReaderSize() => SetPageSize(Page.EReaderSize);
+
+    /// <summary>Aplica un formato a todas las páginas, respetando la orientación de cada una.</summary>
+    private void SetPageSize(SizeD portrait)
+    {
+        var changes = Pages
+            .Select(page => (Page: page, Old: page.SizeMm, New: Page.Oriented(portrait, page.IsLandscape)))
+            .Where(c => c.Old != c.New)
+            .ToList();
+        if (changes.Count == 0)
+        {
+            return;
+        }
+
+        Undo.Do(new DelegateAction(
+            redo: () => changes.ForEach(c => c.Page.SetSizeMm(c.New)),
+            undo: () => changes.ForEach(c => c.Page.SetSizeMm(c.Old))));
+    }
+
     /// <summary>Alterna la orientación (vertical/horizontal) de la página actual.</summary>
     [RelayCommand]
     private void ToggleOrientation()
@@ -806,6 +885,8 @@ public partial class MainWindowViewModel : ObservableObject
         PrintPreviewCommand.NotifyCanExecuteChanged();
         ExportPdfCommand.NotifyCanExecuteChanged();
         ExportPngCommand.NotifyCanExecuteChanged();
+        ExportEpubCommand.NotifyCanExecuteChanged();
+        ExportCbzCommand.NotifyCanExecuteChanged();
         NewBalloonCommand.NotifyCanExecuteChanged();
         NewCaptionCommand.NotifyCanExecuteChanged();
     }

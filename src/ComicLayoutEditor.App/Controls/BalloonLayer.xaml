@@ -1,0 +1,38 @@
+<UserControl x:Class="ComicLayoutEditor.App.Controls.BalloonLayer"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="clr-namespace:ComicLayoutEditor.App.Infrastructure">
+    <!-- Bocadillos y cartelas no interactivos de una página (DataContext: PageViewModel).
+         La comparten el render de exportación y las miniaturas. -->
+    <ItemsControl ItemsSource="{Binding Balloons}">
+        <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+                <Canvas />
+            </ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemContainerStyle>
+            <Style TargetType="ContentPresenter">
+                <Setter Property="Canvas.Left" Value="{Binding Left}" />
+                <Setter Property="Canvas.Top" Value="{Binding Top}" />
+                <Setter Property="Panel.ZIndex" Value="{Binding ZIndex}" />
+            </Style>
+        </ItemsControl.ItemContainerStyle>
+        <ItemsControl.ItemTemplate>
+            <DataTemplate>
+                <Grid Width="{Binding Width}" Height="{Binding Height}">
+                    <Canvas>
+                        <Path Data="{Binding ThoughtBubblesGeometry}" Fill="White" Stroke="Black" StrokeThickness="1.5" />
+                        <Path Data="{Binding OutlineGeometry}" Fill="White" Stroke="Black" StrokeThickness="{Binding BorderWidth}" />
+                    </Canvas>
+                    <TextBlock infra:RichTextRenderer.Runs="{Binding Runs}"
+                               FontFamily="{Binding FontFamilyValue}"
+                               FontSize="{Binding FontSize}"
+                               TextAlignment="{Binding TextAlignmentValue}"
+                               TextWrapping="Wrap"
+                               VerticalAlignment="Center"
+                               Margin="8" />
+                </Grid>
+            </DataTemplate>
+        </ItemsControl.ItemTemplate>
+    </ItemsControl>
+</UserControl>

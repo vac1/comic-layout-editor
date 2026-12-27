@@ -3,7 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-             xmlns:infra="clr-namespace:ComicLayoutEditor.App.Infrastructure"
+             xmlns:controls="clr-namespace:ComicLayoutEditor.App.Controls"
              mc:Ignorable="d">
     <!-- Render no interactivo de una página (para imprimir / exportar / vista previa) -->
     <Grid Background="White" ClipToBounds="True">
@@ -45,36 +45,6 @@
         </ItemsControl>
 
         <!-- Bocadillos y cartelas, sobre todas las viñetas -->
-        <ItemsControl ItemsSource="{Binding Balloons}">
-            <ItemsControl.ItemsPanel>
-                <ItemsPanelTemplate>
-                    <Canvas />
-                </ItemsPanelTemplate>
-            </ItemsControl.ItemsPanel>
-            <ItemsControl.ItemContainerStyle>
-                <Style TargetType="ContentPresenter">
-                    <Setter Property="Canvas.Left" Value="{Binding Left}" />
-                    <Setter Property="Canvas.Top" Value="{Binding Top}" />
-                    <Setter Property="Panel.ZIndex" Value="{Binding ZIndex}" />
-                </Style>
-            </ItemsControl.ItemContainerStyle>
-            <ItemsControl.ItemTemplate>
-                <DataTemplate>
-                    <Grid Width="{Binding Width}" Height="{Binding Height}">
-                        <Canvas>
-                            <Path Data="{Binding ThoughtBubblesGeometry}" Fill="White" Stroke="Black" StrokeThickness="1.5" />
-                            <Path Data="{Binding OutlineGeometry}" Fill="White" Stroke="Black" StrokeThickness="{Binding BorderWidth}" />
-                        </Canvas>
-                        <TextBlock infra:RichTextRenderer.Runs="{Binding Runs}"
-                                   FontFamily="{Binding FontFamilyValue}"
-                                   FontSize="{Binding FontSize}"
-                                   TextAlignment="{Binding TextAlignmentValue}"
-                                   TextWrapping="Wrap"
-                                   VerticalAlignment="Center"
-                                   Margin="8" />
-                    </Grid>
-                </DataTemplate>
-            </ItemsControl.ItemTemplate>
-        </ItemsControl>
+        <controls:BalloonLayer />
     </Grid>
 </UserControl>

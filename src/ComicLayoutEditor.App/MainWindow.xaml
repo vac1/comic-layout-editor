@@ -85,6 +85,8 @@
                 <Separator />
                 <MenuItem Header="_Export to PDF..." Command="{Binding ExportPdfCommand}" />
                 <MenuItem Header="Export as P_NG..." Command="{Binding ExportPngCommand}" />
+                <MenuItem Header="Export to EP_UB (e-reader)..." Command="{Binding ExportEpubCommand}" />
+                <MenuItem Header="Export to CB_Z..." Command="{Binding ExportCbzCommand}" />
                 <Separator />
                 <MenuItem Header="Print Pre_view..." Command="{Binding PrintPreviewCommand}" />
                 <MenuItem Header="_Print..." Command="{Binding PrintDocumentCommand}" InputGestureText="Ctrl+P" />
@@ -110,6 +112,10 @@
                 <MenuItem Header="Move _Down" Command="{Binding MovePageDownCommand}" />
                 <Separator />
                 <MenuItem Header="Toggle _Orientation" Command="{Binding ToggleOrientationCommand}" />
+                <MenuItem Header="Page Si_ze (all pages)">
+                    <MenuItem Header="_A4 (210 × 297 mm)" Command="{Binding UseA4SizeCommand}" />
+                    <MenuItem Header="_E-reader (115 × 149 mm)" Command="{Binding UseEReaderSizeCommand}" />
+                </MenuItem>
             </MenuItem>
             <MenuItem Header="_View">
                 <MenuItem Header="Zoom _In" Command="{Binding ZoomInCommand}" InputGestureText="Ctrl++" />
@@ -295,6 +301,7 @@
                                                     </DataTemplate>
                                                 </ItemsControl.ItemTemplate>
                                             </ItemsControl>
+                                            <controls:BalloonLayer />
                                         </Grid>
                                     </Viewbox>
                                 </Border>

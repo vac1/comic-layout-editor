@@ -1,7 +1,11 @@
 using System.Collections.Generic;
+using System;
 using System.IO;
+using System.Linq;
+using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using ComicLayoutEditor.App.ViewModels;
+using ComicLayoutEditor.Core.Export;
 using PdfSharp.Drawing;
 using PdfSharp.Pdf;
 
@@ -64,6 +68,60 @@ public static class DocumentExport
             var path = pages.Count == 1 ? basePath : InsertIndex(basePath, i + 1);
             using var file = File.Create(path);
             encoder.Save(file);
+        }
+    }
+
+    /// <summary>
+    /// Exporta a EPUB para lectores de tinta: páginas en grises ajustadas a la
+    /// pantalla útil de un 6" de 600×800 (Sony PRS-T2).
+    /// </summary>
+    public static void SaveToEpub(IReadOnlyList<PageViewModel> pages, string path, string title)
+    {
+        const double screenWidth = 584;
+        const double screenHeight = 754;
+
+        var images = pages.Select(page =>
+        {
+            var dpi = 96 * Math.Min(screenWidth / page.PageWidthPx, screenHeight / page.PageHeightPx);
+            var gray = new FormatConvertedBitmap(
+                DocumentRenderer.RenderToBitmap(page, dpi), PixelFormats.Gray8, null, 0);
+            return EncodeJpeg(gray);
+        }).ToList();
+
+        SaveAtomically(path, stream => ComicBookWriter.WriteEpub(stream, images, title));
+    }
+
+    /// <summary>Exporta a CBZ, en color y a la resolución de exportación.</summary>
+    public static void SaveToCbz(IReadOnlyList<PageViewModel> pages, string path, double dpi = DefaultDpi)
+    {
+        var images = pages.Select(page => EncodeJpeg(DocumentRenderer.RenderToBitmap(page, dpi))).ToList();
+        SaveAtomically(path, stream => ComicBookWriter.WriteCbz(stream, images));
+    }
+
+    private static ComicPageImage EncodeJpeg(BitmapSource bitmap)
+    {
+        var encoder = new JpegBitmapEncoder { QualityLevel = 90 };
+        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        using var stream = new MemoryStream();
+        encoder.Save(stream);
+        return new ComicPageImage(stream.ToArray(), bitmap.PixelWidth, bitmap.PixelHeight);
+    }
+
+    // Se escribe en un temporal para no dejar a medias un fichero que ya existiera.
+    private static void SaveAtomically(string path, Action<Stream> write)
+    {
+        var temp = path + ".tmp";
+        try
+        {
+            using (var file = File.Create(temp))
+            {
+                write(file);
+            }
+            File.Move(temp, path, overwrite: true);
+        }
+        finally
+        {
+            File.Delete(temp);
         }
     }
 

@@ -11,6 +11,23 @@ public sealed class Page
     /// <summary>Alto A4 en milímetros.</summary>
     public const double A4HeightMm = 297;
 
+    /// <summary>
+    /// Ancho en mm del formato para lector de tinta de 6". Tiene la proporción de la
+    /// pantalla útil, así que la letra por defecto sigue siendo legible.
+    /// </summary>
+    public const double EReaderWidthMm = 115;
+
+    /// <summary>Alto en mm del formato para lector de tinta.</summary>
+    public const double EReaderHeightMm = 149;
+
+    public static SizeD A4Size => new(A4WidthMm, A4HeightMm);
+
+    public static SizeD EReaderSize => new(EReaderWidthMm, EReaderHeightMm);
+
+    /// <summary>Devuelve el formato vertical <paramref name="portrait"/> con la orientación pedida.</summary>
+    public static SizeD Oriented(SizeD portrait, bool landscape)
+        => landscape ? new SizeD(portrait.Height, portrait.Width) : portrait;
+
     public Guid Id { get; set; } = Guid.NewGuid();
 
     /// <summary>Tamaño de la página en milímetros (por defecto A4 vertical).</summary>
