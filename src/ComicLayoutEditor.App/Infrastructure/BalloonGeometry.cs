@@ -27,7 +27,8 @@ public static class BalloonGeometry
             BalloonShape.Onomatopoeia => new RectangleGeometry(rect),
             BalloonShape.Rounded => new RectangleGeometry(rect, Math.Min(w, h) * 0.22, Math.Min(w, h) * 0.22),
             BalloonShape.Shout => BuildStar(w, h),
-            _ => new EllipseGeometry(rect) // Oval y Thought comparten cuerpo elíptico
+            BalloonShape.Thought => BuildThoughtCloud(w, h),
+            _ => new EllipseGeometry(rect)
         };
         geometry.Freeze();
         return geometry;
@@ -63,7 +64,7 @@ public static class BalloonGeometry
 
     /// <summary>
     /// Globos del bocadillo de pensamiento hacia <paramref name="tailLocal"/>, o
-    /// <c>null</c> si la forma no es de pensamiento o no hay punto de piquito. Van
+    /// <c>null</c> si la forma no es de pensamiento o no hay punto de piquito fuera del cuerpo. Van
     /// como figuras separadas (esa es la convención del bocadillo de pensamiento).
     /// </summary>
     public static Geometry? BuildThoughtBubbles(BalloonShape shape, double width, double height, Point? tailLocal)
@@ -73,17 +74,7 @@ public static class BalloonGeometry
             return null;
         }
 
-        var w = Math.Max(1, width);
-        var h = Math.Max(1, height);
-        var center = new Point(w / 2, h / 2);
-        var dx = tail.X - center.X;
-        var dy = tail.Y - center.Y;
-        if (Math.Sqrt(dx * dx + dy * dy) < 1)
-        {
-            return null;
-        }
-
-        return BuildBubbles(center, tail, w, h);
+        return BuildBubbles(tail, Math.Max(1, width), Math.Max(1, height));
     }
 
     /// <summary>
@@ -394,6 +385,54 @@ public static class BalloonGeometry
         return geometry;
     }
 
+    /// <summary>
+    /// Contorno de nube del bocadillo de pensamiento: arcos abombados alrededor de un
+    /// óvalo interior, de modo que los bultos no se salen de la caja.
+    /// </summary>
+    private static Geometry BuildThoughtCloud(double w, double h)
+    {
+        const double arcRadius = 0.6;  // Radio de cada arco respecto a su cuerda.
+        const double arcDepth = 0.27;  // Lo que sobresale un arco con ese radio.
+
+        var rx = w / 2;
+        var ry = h / 2;
+        var perimeter = Math.PI * (3 * (rx + ry) - Math.Sqrt((3 * rx + ry) * (rx + 3 * ry)));
+        var count = Math.Clamp((int)Math.Round(perimeter / (Math.Min(w, h) * 0.32)), 9, 24);
+        var depth = arcDepth * perimeter / count * 0.9;
+        var innerX = Math.Max(1, rx - depth);
+        var innerY = Math.Max(1, ry - depth);
+
+        // Puntos a igual distancia sobre el óvalo (no a igual ángulo), para que los
+        // bultos midan lo mismo aunque el bocadillo sea muy alargado.
+        const int samples = 360;
+        var outline = new Point[samples + 1];
+        var lengths = new double[samples + 1];
+        for (var i = 0; i <= samples; i++)
+        {
+            var angle = 2 * Math.PI * i / samples;
+            outline[i] = new Point(rx + Math.Cos(angle) * innerX, ry + Math.Sin(angle) * innerY);
+            lengths[i] = i == 0 ? 0 : lengths[i - 1] + (outline[i] - outline[i - 1]).Length;
+        }
+
+        var figure = new PathFigure { StartPoint = outline[0], IsClosed = true, IsFilled = true };
+        var previous = outline[0];
+        var sample = 0;
+        for (var i = 1; i <= count; i++)
+        {
+            while (sample < samples && lengths[sample] < lengths[samples] * i / count)
+            {
+                sample++;
+            }
+
+            var next = outline[sample];
+            var radius = (next - previous).Length * arcRadius;
+            figure.Segments.Add(new ArcSegment(next, new Size(radius, radius), 0, false, SweepDirection.Clockwise, true));
+            previous = next;
+        }
+
+        return new PathGeometry(new[] { figure });
+    }
+
     private static Geometry BuildStar(double w, double h)
     {
         var cx = w / 2;
@@ -425,15 +464,46 @@ public static class BalloonGeometry
         return geometry;
     }
 
-    private static Geometry BuildBubbles(Point center, Point tail, double w, double h)
+    /// <summary>
+    /// Cadena de globos desde el borde del óvalo hasta la punta: juntos, cada vez más
+    /// pequeños y tantos como quepan, para que no se separen al alargar el piquito.
+    /// </summary>
+    private static Geometry? BuildBubbles(Point tail, double w, double h)
     {
-        var group = new GeometryGroup();
-        for (var i = 1; i <= 3; i++)
+        var center = new Point(w / 2, h / 2);
+        var toTail = tail - center;
+
+        // Fracción del recorrido centro-punta en la que se cruza el borde del óvalo.
+        var inside = Math.Sqrt(Math.Pow(toTail.X / (w / 2), 2) + Math.Pow(toTail.Y / (h / 2), 2));
+        if (inside <= 1)
         {
-            var f = i / 4.0;
-            var p = new Point(center.X + (tail.X - center.X) * f, center.Y + (tail.Y - center.Y) * f);
-            var r = Math.Max(2, Math.Min(w, h) * 0.12 * (1 - f * 0.6));
+            return null;
+        }
+
+        var edge = center + toTail / inside;
+        var direction = tail - edge;
+        var distance = direction.Length;
+        direction.Normalize();
+
+        var big = Math.Max(3, Math.Min(w, h) * 0.12);
+        var small = big * 0.4;
+        const double spacing = 1.2; // Paso entre globos respecto a su diámetro medio.
+
+        // El recorrido acaba en el borde exterior del último globo, centrado en la punta.
+        var length = distance + small;
+        var count = Math.Clamp((int)Math.Round(length / ((big + small) * spacing)), 3, 10);
+        var scale = length / (count * (big + small) * spacing);
+        var gap = (big + small) * scale * (spacing - 1);
+
+        var group = new GeometryGroup();
+        var along = 0.0;
+        for (var i = 0; i < count; i++)
+        {
+            var r = (big + (small - big) * i / (count - 1)) * scale;
+            along += gap + r;
+            var p = edge + direction * along;
             group.Children.Add(new EllipseGeometry(p, r, r));
+            along += r;
         }
         group.Freeze();
         return group;
