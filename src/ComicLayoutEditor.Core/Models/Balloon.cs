@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace ComicLayoutEditor.Core.Models;
 
 /// <summary>
@@ -34,6 +36,44 @@ public sealed class Balloon
     /// Las demás formas lo ignoran y usan <see cref="DefaultBorderWidth"/>.
     /// </summary>
     public double BorderWidth { get; set; } = DefaultBorderWidth;
+
+    // ---- Solo onomatopeyas ----------------------------------------------------
+
+    /// <summary>Giro del dibujo en grados (sentido horario). La caja no gira.</summary>
+    public double Rotation { get; set; }
+
+    /// <summary>Color de las letras, en formato <c>#RRGGBB</c>.</summary>
+    public string FillColor { get; set; } = "#FFD600";
+
+    /// <summary>Color del contorno de las letras, en formato <c>#RRGGBB</c>.</summary>
+    public string OutlineColor { get; set; } = "#000000";
+
+    /// <summary>Grosor visible del contorno de las letras, en píxeles de página; 0 = sin contorno.</summary>
+    public double OutlineWidth { get; set; } = 4;
+
+    public OnomatopoeiaBackdrop Backdrop { get; set; } = OnomatopoeiaBackdrop.Burst;
+
+    /// <summary>Color del fondo, en formato <c>#RRGGBB</c>.</summary>
+    public string BurstColor { get; set; } = "#E53935";
+
+    public LetterEffect Effect { get; set; }
+
+    /// <summary>Relieve 3D bajo las letras, del color del contorno.</summary>
+    public bool HasShadow { get; set; }
+
+    /// <summary>Solo lectura de archivos antiguos, que tenían el estallido como sí/no.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? HasBurst
+    {
+        get => null;
+        set
+        {
+            if (value == false)
+            {
+                Backdrop = OnomatopoeiaBackdrop.None;
+            }
+        }
+    }
 
     /// <summary>
     /// Texto plano del bocadillo. Se mantiene como proyección/plano de respaldo de
@@ -89,6 +129,14 @@ public sealed class Balloon
         AnchorPanelId = AnchorPanelId,
         Shape = Shape,
         BorderWidth = BorderWidth,
+        Rotation = Rotation,
+        FillColor = FillColor,
+        OutlineColor = OutlineColor,
+        OutlineWidth = OutlineWidth,
+        Backdrop = Backdrop,
+        Effect = Effect,
+        HasShadow = HasShadow,
+        BurstColor = BurstColor,
         Text = Text,
         RichText = RichText?.Select(r => r.Clone()).ToList(),
         FontFamily = FontFamily,

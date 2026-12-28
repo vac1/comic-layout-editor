@@ -1,0 +1,24 @@
+<UserControl x:Class="ComicLayoutEditor.App.Controls.OnomatopoeiaArt"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             IsHitTestVisible="False"
+             RenderTransformOrigin="0.5,0.5">
+    <!-- Dibujo de una onomatopeya (DataContext: BalloonViewModel). Lo comparten el
+         lienzo, las miniaturas y la exportación. -->
+    <UserControl.RenderTransform>
+        <RotateTransform Angle="{Binding Rotation}" />
+    </UserControl.RenderTransform>
+
+    <!-- En un Canvas para que el contorno pueda sobresalir sin recortarse. -->
+    <Canvas>
+        <Path Data="{Binding BackdropGeometry}" Fill="{Binding BurstColor}"
+              Stroke="Black" StrokeThickness="2" StrokeLineJoin="Round" />
+        <!-- Relieve 3D: el mismo contorno repetido en diagonal. -->
+        <Path Data="{Binding ShadowGeometry}" Fill="{Binding OutlineColor}"
+              Stroke="{Binding OutlineColor}" StrokeThickness="{Binding OutlineStroke}" StrokeLineJoin="Round" />
+        <!-- Contorno debajo y relleno encima, para que el trazo no se coma las letras. -->
+        <Path Data="{Binding WordGeometry}" Stroke="{Binding OutlineColor}"
+              StrokeThickness="{Binding OutlineStroke}" StrokeLineJoin="Round" />
+        <Path Data="{Binding WordGeometry}" Fill="{Binding FillColor}" />
+    </Canvas>
+</UserControl>

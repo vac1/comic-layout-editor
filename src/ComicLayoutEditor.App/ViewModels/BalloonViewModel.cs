@@ -88,12 +88,13 @@ public partial class BalloonViewModel : ObservableObject
         _model.Text = RichTextIo.ToPlainText(list);
         OnPropertyChanged(nameof(Runs));
         OnPropertyChanged(nameof(Text));
+        RaiseArt();
     }
 
     public BalloonShape Shape
     {
         get => _model.Shape;
-        set { if (_model.Shape != value) { _model.Shape = value; OnPropertyChanged(); OnPropertyChanged(nameof(SupportsTail)); OnPropertyChanged(nameof(IsCaption)); OnPropertyChanged(nameof(BorderWidth)); RaiseGeometry(); } }
+        set { if (_model.Shape != value) { _model.Shape = value; OnPropertyChanged(); OnPropertyChanged(nameof(SupportsTail)); OnPropertyChanged(nameof(IsCaption)); OnPropertyChanged(nameof(BorderWidth)); OnPropertyChanged(nameof(IsOnomatopoeia)); OnPropertyChanged(nameof(IsSpeech)); RaiseGeometry(); } }
     }
 
     public bool IsCaption => _model.Shape == BalloonShape.Caption;
@@ -103,6 +104,97 @@ public partial class BalloonViewModel : ObservableObject
     {
         get => IsCaption ? _model.BorderWidth : Balloon.DefaultBorderWidth;
         set { if (IsCaption && _model.BorderWidth != value) { _model.BorderWidth = value; OnPropertyChanged(); } }
+    }
+
+    // ---- Onomatopeya ----------------------------------------------------------
+
+    public bool IsOnomatopoeia => _model.Shape == BalloonShape.Onomatopoeia;
+
+    /// <summary>Bocadillo o cartela: texto normal dentro de una silueta.</summary>
+    public bool IsSpeech => !IsOnomatopoeia;
+
+    public double Rotation
+    {
+        get => _model.Rotation;
+        set { if (_model.Rotation != value) { _model.Rotation = value; OnPropertyChanged(); } }
+    }
+
+    public string FillColor
+    {
+        get => _model.FillColor;
+        set { if (_model.FillColor != value) { _model.FillColor = value; OnPropertyChanged(); } }
+    }
+
+    public string OutlineColor
+    {
+        get => _model.OutlineColor;
+        set { if (_model.OutlineColor != value) { _model.OutlineColor = value; OnPropertyChanged(); } }
+    }
+
+    public double OutlineWidth
+    {
+        get => _model.OutlineWidth;
+        set { if (_model.OutlineWidth != value) { _model.OutlineWidth = value; OnPropertyChanged(); OnPropertyChanged(nameof(OutlineStroke)); } }
+    }
+
+    /// <summary>El trazo va centrado y las letras tapan la mitad interior: el doble del visible.</summary>
+    public double OutlineStroke => _model.OutlineWidth * 2;
+
+    public OnomatopoeiaBackdrop Backdrop
+    {
+        get => _model.Backdrop;
+        set { if (_model.Backdrop != value) { _model.Backdrop = value; OnPropertyChanged(); RaiseArt(); } }
+    }
+
+    public LetterEffect Effect
+    {
+        get => _model.Effect;
+        set { if (_model.Effect != value) { _model.Effect = value; OnPropertyChanged(); RaiseArt(); } }
+    }
+
+    public bool HasShadow
+    {
+        get => _model.HasShadow;
+        set { if (_model.HasShadow != value) { _model.HasShadow = value; OnPropertyChanged(); RaiseArt(); } }
+    }
+
+    public string BurstColor
+    {
+        get => _model.BurstColor;
+        set { if (_model.BurstColor != value) { _model.BurstColor = value; OnPropertyChanged(); } }
+    }
+
+    public Geometry WordGeometry => IsOnomatopoeia
+        ? BalloonGeometry.BuildWord(_model.Text, _model.FontFamily, Width, Height, _model.Backdrop, _model.Effect)
+        : Geometry.Empty;
+
+    public Geometry ShadowGeometry => IsOnomatopoeia && _model.HasShadow
+        ? BalloonGeometry.BuildShadow(WordGeometry, Width, Height)
+        : Geometry.Empty;
+
+    public Geometry BackdropGeometry => IsOnomatopoeia
+        ? BalloonGeometry.BuildBackdrop(_model.Backdrop, Width, Height)
+        : Geometry.Empty;
+
+    /// <summary>Aplica el aspecto de otro bocadillo (estilos preparados y su deshacer).</summary>
+    public void CopyArtStyle(Balloon source)
+    {
+        FontFamily = source.FontFamily;
+        FillColor = source.FillColor;
+        OutlineColor = source.OutlineColor;
+        OutlineWidth = source.OutlineWidth;
+        Backdrop = source.Backdrop;
+        BurstColor = source.BurstColor;
+        Effect = source.Effect;
+        HasShadow = source.HasShadow;
+        Rotation = source.Rotation;
+    }
+
+    private void RaiseArt()
+    {
+        OnPropertyChanged(nameof(WordGeometry));
+        OnPropertyChanged(nameof(ShadowGeometry));
+        OnPropertyChanged(nameof(BackdropGeometry));
     }
 
     public string FontFamily
@@ -115,6 +207,7 @@ public partial class BalloonViewModel : ObservableObject
                 _model.FontFamily = value;
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(FontFamilyValue));
+                RaiseArt();
             }
         }
     }
@@ -143,8 +236,8 @@ public partial class BalloonViewModel : ObservableObject
 
     // ---- Piquito --------------------------------------------------------------
 
-    /// <summary>Formas que admiten piquito (todas salvo cartela y grito).</summary>
-    public bool SupportsTail => _model.Shape is not (BalloonShape.Caption or BalloonShape.Shout);
+    /// <summary>Formas que admiten piquito (todas salvo cartela, grito y onomatopeya).</summary>
+    public bool SupportsTail => _model.Shape is not (BalloonShape.Caption or BalloonShape.Shout or BalloonShape.Onomatopoeia);
 
     /// <summary>El tirador del piquito solo aparece si hay un piquito que mover.</summary>
     public bool ShowTailHandle => IsSelected && !IsEditing && SupportsTail && HasTail;
@@ -253,6 +346,7 @@ public partial class BalloonViewModel : ObservableObject
     private void RaiseGeometry()
     {
         OnPropertyChanged(nameof(BodyGeometry));
+        RaiseArt();
         RaiseTail();
     }
 

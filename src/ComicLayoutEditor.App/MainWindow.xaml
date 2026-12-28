@@ -141,6 +141,19 @@
                         ToolTip="Add a balloon to the page" />
                 <Button Content="🏷 Caption" Command="{Binding NewCaptionCommand}"
                         ToolTip="Add a narration caption (rectangle without a tail)" />
+                <Menu Background="Transparent" VerticalAlignment="Center">
+                    <MenuItem Header="💥 Sound Effect ▾" ToolTip="Add an onomatopoeia to the page"
+                              ItemsSource="{Binding SoundStyles}">
+                        <MenuItem.ItemContainerStyle>
+                            <Style TargetType="MenuItem">
+                                <Setter Property="Header" Value="{Binding Name}" />
+                                <Setter Property="InputGestureText" Value="{Binding SampleText}" />
+                                <Setter Property="Command" Value="{Binding DataContext.NewOnomatopoeiaCommand, RelativeSource={RelativeSource AncestorType=Window}}" />
+                                <Setter Property="CommandParameter" Value="{Binding}" />
+                            </Style>
+                        </MenuItem.ItemContainerStyle>
+                    </MenuItem>
+                </Menu>
                 <Separator />
                 <Button Content="↶ Undo" Command="{Binding UndoActionCommand}" ToolTip="Undo (Ctrl+Z)" />
                 <Button Content="↷ Redo" Command="{Binding RedoActionCommand}" ToolTip="Redo (Ctrl+Y)" />
@@ -355,34 +368,98 @@
                             </ComboBox>
                         </StackPanel>
 
+                        <StackPanel Visibility="{Binding IsOnomatopoeia, Converter={StaticResource BoolToVis}}">
+                            <StackPanel.Resources>
+                                <DataTemplate x:Key="ColorSwatch">
+                                    <Rectangle Width="60" Height="12" Fill="{Binding}" Stroke="#888888" />
+                                </DataTemplate>
+                            </StackPanel.Resources>
+                            <TextBlock Foreground="Gray" FontSize="11" TextWrapping="Wrap" Margin="0,8,0,0"
+                                       Text="Double-click to change the word. It stretches to fill the box." />
+
+                            <TextBlock Text="Style" Margin="0,8,0,2" />
+                            <ItemsControl ItemsSource="{Binding DataContext.SoundStyles, RelativeSource={RelativeSource AncestorType=Window}}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <WrapPanel />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Content="{Binding Name}" Padding="6,1" Margin="0,0,4,4"
+                                                Command="{Binding DataContext.ApplySoundStyleCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                CommandParameter="{Binding}" />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock Text="Letter color" Margin="0,8,0,2" />
+                            <ComboBox ItemsSource="{Binding DataContext.ArtColors, RelativeSource={RelativeSource AncestorType=Window}}"
+                                      SelectedItem="{Binding DataContext.SelectedBalloonFillColor, RelativeSource={RelativeSource AncestorType=Window}}"
+                                      ItemTemplate="{StaticResource ColorSwatch}" />
+                            <TextBlock Text="Outline color" Margin="0,8,0,2" />
+                            <ComboBox ItemsSource="{Binding DataContext.ArtColors, RelativeSource={RelativeSource AncestorType=Window}}"
+                                      SelectedItem="{Binding DataContext.SelectedBalloonOutlineColor, RelativeSource={RelativeSource AncestorType=Window}}"
+                                      ItemTemplate="{StaticResource ColorSwatch}" />
+                            <TextBlock Text="Outline width" Margin="0,8,0,2" />
+                            <ComboBox ItemsSource="{Binding DataContext.OutlineWidths, RelativeSource={RelativeSource AncestorType=Window}}"
+                                      SelectedItem="{Binding DataContext.SelectedBalloonOutlineWidth, RelativeSource={RelativeSource AncestorType=Window}}" />
+
+                            <TextBlock Text="Rotation" Margin="0,8,0,2" />
+                            <DockPanel>
+                                <TextBlock DockPanel.Dock="Right" Width="34"
+                                           Text="{Binding Rotation, StringFormat={}{0:0}°}" TextAlignment="Right" />
+                                <Slider Minimum="-45" Maximum="45" TickFrequency="1" IsSnapToTickEnabled="True"
+                                        Value="{Binding DataContext.SelectedBalloonRotation, RelativeSource={RelativeSource AncestorType=Window}}"
+                                        Thumb.DragStarted="RotationSlider_DragStarted"
+                                        Thumb.DragCompleted="RotationSlider_DragCompleted" />
+                            </DockPanel>
+
+                            <TextBlock Text="Letter effect" Margin="0,8,0,2" />
+                            <ComboBox ItemsSource="{Binding DataContext.LetterEffects, RelativeSource={RelativeSource AncestorType=Window}}"
+                                      SelectedItem="{Binding DataContext.SelectedBalloonEffect, RelativeSource={RelativeSource AncestorType=Window}}" />
+
+                            <CheckBox Content="3D shadow" Margin="0,12,0,0"
+                                      IsChecked="{Binding DataContext.SelectedBalloonHasShadow, RelativeSource={RelativeSource AncestorType=Window}}" />
+
+                            <TextBlock Text="Background" Margin="0,8,0,2" />
+                            <ComboBox ItemsSource="{Binding DataContext.Backdrops, RelativeSource={RelativeSource AncestorType=Window}}"
+                                      SelectedItem="{Binding DataContext.SelectedBalloonBackdrop, RelativeSource={RelativeSource AncestorType=Window}}" />
+                            <TextBlock Text="Background color" Margin="0,8,0,2" />
+                            <ComboBox ItemsSource="{Binding DataContext.ArtColors, RelativeSource={RelativeSource AncestorType=Window}}"
+                                      SelectedItem="{Binding DataContext.SelectedBalloonBurstColor, RelativeSource={RelativeSource AncestorType=Window}}"
+                                      ItemTemplate="{StaticResource ColorSwatch}" />
+                        </StackPanel>
+
                         <TextBlock Text="Font" Margin="0,8,0,2" />
                         <ComboBox ItemsSource="{Binding DataContext.AvailableFonts, RelativeSource={RelativeSource AncestorType=Window}}"
                                   SelectedItem="{Binding DataContext.SelectedBalloonFontFamily, RelativeSource={RelativeSource AncestorType=Window}}" IsEditable="False" MaxDropDownHeight="300" />
 
-                        <TextBlock Text="Size" Margin="0,8,0,2" />
-                        <DockPanel>
-                            <TextBlock DockPanel.Dock="Right" Width="34"
-                                       Text="{Binding FontSize, StringFormat={}{0:0}}" TextAlignment="Right" />
-                            <Slider Minimum="8" Maximum="72"
-                                    Value="{Binding DataContext.SelectedBalloonFontSize, RelativeSource={RelativeSource AncestorType=Window}}"
-                                    Thumb.DragStarted="FontSizeSlider_DragStarted"
-                                    Thumb.DragCompleted="FontSizeSlider_DragCompleted" />
-                        </DockPanel>
+                        <StackPanel Visibility="{Binding IsSpeech, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Text="Size" Margin="0,8,0,2" />
+                            <DockPanel>
+                                <TextBlock DockPanel.Dock="Right" Width="34"
+                                           Text="{Binding FontSize, StringFormat={}{0:0}}" TextAlignment="Right" />
+                                <Slider Minimum="8" Maximum="72"
+                                        Value="{Binding DataContext.SelectedBalloonFontSize, RelativeSource={RelativeSource AncestorType=Window}}"
+                                        Thumb.DragStarted="FontSizeSlider_DragStarted"
+                                        Thumb.DragCompleted="FontSizeSlider_DragCompleted" />
+                            </DockPanel>
 
-                        <TextBlock Text="Alignment" Margin="0,8,0,2" />
-                        <ComboBox ItemsSource="{Binding DataContext.TextAligns, RelativeSource={RelativeSource AncestorType=Window}}"
-                                  SelectedItem="{Binding DataContext.SelectedBalloonTextAlign, RelativeSource={RelativeSource AncestorType=Window}}" />
+                            <TextBlock Text="Alignment" Margin="0,8,0,2" />
+                            <ComboBox ItemsSource="{Binding DataContext.TextAligns, RelativeSource={RelativeSource AncestorType=Window}}"
+                                      SelectedItem="{Binding DataContext.SelectedBalloonTextAlign, RelativeSource={RelativeSource AncestorType=Window}}" />
 
-                        <TextBlock Text="Text" Margin="0,8,0,2" />
-                        <TextBlock Foreground="Gray" FontSize="11" TextWrapping="Wrap"
-                                   Text="Double-click the balloon to edit its text. While editing, a toolbar appears with bold, italic, underline, font, size and per-fragment color. The font/size/alignment here are the balloon's default values." />
+                            <TextBlock Text="Text" Margin="0,8,0,2" />
+                            <TextBlock Foreground="Gray" FontSize="11" TextWrapping="Wrap"
+                                       Text="Double-click the balloon to edit its text. While editing, a toolbar appears with bold, italic, underline, font, size and per-fragment color. The font/size/alignment here are the balloon's default values." />
 
-                        <CheckBox Content="Show tail" Margin="0,12,0,0"
-                                  IsChecked="{Binding DataContext.SelectedBalloonHasTail, RelativeSource={RelativeSource AncestorType=Window}}"
-                                  IsEnabled="{Binding SupportsTail}" />
-                        <TextBlock Text="Drag it from the purple circle."
-                                   TextWrapping="Wrap" Foreground="Gray" FontSize="11" Margin="0,4,0,0"
-                                   Visibility="{Binding HasTail, Converter={StaticResource BoolToVis}}" />
+                            <CheckBox Content="Show tail" Margin="0,12,0,0"
+                                      IsChecked="{Binding DataContext.SelectedBalloonHasTail, RelativeSource={RelativeSource AncestorType=Window}}"
+                                      IsEnabled="{Binding SupportsTail}" />
+                            <TextBlock Text="Drag it from the purple circle."
+                                       TextWrapping="Wrap" Foreground="Gray" FontSize="11" Margin="0,4,0,0"
+                                       Visibility="{Binding HasTail, Converter={StaticResource BoolToVis}}" />
+                        </StackPanel>
 
                         <CheckBox Content="Anchor to panel" Margin="0,12,0,0"
                                   IsChecked="{Binding DataContext.SelectedBalloonAnchored, RelativeSource={RelativeSource AncestorType=Window}}"

@@ -28,7 +28,43 @@ public enum BalloonShape
     Caption,
 
     Thought,
-    Shout
+    Shout,
+
+    /// <summary>Onomatopeya ("KABOOM!"): el texto es el dibujo y llena la caja.</summary>
+    Onomatopoeia
+}
+
+/// <summary>
+/// Fondo que se dibuja detrás de las letras de una onomatopeya.
+/// </summary>
+public enum OnomatopoeiaBackdrop
+{
+    None,
+    Burst,
+    Cloud,
+    Rays,
+
+    /// <summary>Maraña erizada de pinchos, para el enfado.</summary>
+    Spikes,
+
+    Hearts
+}
+
+/// <summary>
+/// Colocación de las letras de una onomatopeya.
+/// </summary>
+public enum LetterEffect
+{
+    None,
+
+    /// <summary>Letras que van creciendo y tiemblan.</summary>
+    Scream,
+
+    Arc,
+    Wave,
+
+    /// <summary>Letras del mismo tamaño que tiemblan.</summary>
+    Shake
 }
 
 /// <summary>

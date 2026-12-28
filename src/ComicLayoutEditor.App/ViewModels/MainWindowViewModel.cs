@@ -888,6 +888,7 @@ public partial class MainWindowViewModel : ObservableObject
         ExportEpubCommand.NotifyCanExecuteChanged();
         ExportCbzCommand.NotifyCanExecuteChanged();
         NewBalloonCommand.NotifyCanExecuteChanged();
+        NewOnomatopoeiaCommand.NotifyCanExecuteChanged();
         NewCaptionCommand.NotifyCanExecuteChanged();
     }
 
@@ -1533,6 +1534,41 @@ public partial class MainWindowViewModel : ObservableObject
             FontSize = LastFontSize
         });
 
+    public IReadOnlyList<OnomatopoeiaStyle> SoundStyles => OnomatopoeiaStyle.All;
+
+    [RelayCommand(CanExecute = nameof(CanAddBalloon))]
+    private void NewOnomatopoeia(OnomatopoeiaStyle? style)
+    {
+        style ??= OnomatopoeiaStyle.All[0];
+        var model = new Balloon
+        {
+            Bounds = NewBalloonBounds(
+                overPanel: new RectD(0.15, 0.2, 0.7, 0.45),
+                onPage: new RectD(0.25, 0.25, 0.5, 0.2)),
+            Shape = BalloonShape.Onomatopoeia,
+            Text = style.SampleText
+        };
+        style.ApplyTo(model);
+        AddBalloon(CurrentPage!, model);
+    }
+
+    /// <summary>Cambia el aspecto de la onomatopeya seleccionada, sin tocar su texto.</summary>
+    [RelayCommand]
+    private void ApplySoundStyle(OnomatopoeiaStyle style)
+    {
+        if (SelectedBalloon is not { IsOnomatopoeia: true } balloon)
+        {
+            return;
+        }
+
+        var before = balloon.Model.Clone();
+        var after = balloon.Model.Clone();
+        style.ApplyTo(after);
+        Undo.Do(new DelegateAction(
+            redo: () => balloon.CopyArtStyle(after),
+            undo: () => balloon.CopyArtStyle(before)));
+    }
+
     /// <summary>
     /// Posición inicial de un bocadillo nuevo. Con una viñeta seleccionada se coloca
     /// encima de ella (<paramref name="overPanel"/>, relativo a la viñeta) solo por
@@ -1752,6 +1788,108 @@ public partial class MainWindowViewModel : ObservableObject
         }
     }
 
+    // ---- Onomatopeyas ---------------------------------------------------------
+
+    /// <summary>Colores que se ofrecen para letras, contorno y estallido.</summary>
+    public string[] ArtColors { get; } =
+        { "#000000", "#FFFFFF", "#FFD600", "#FB8C00", "#E53935", "#8E24AA", "#1E88E5", "#43A047", "#EC407A" };
+
+    public Array Backdrops { get; } = Enum.GetValues(typeof(OnomatopoeiaBackdrop));
+
+    public Array LetterEffects { get; } = Enum.GetValues(typeof(LetterEffect));
+
+    public double[] OutlineWidths { get; } = { 0, 1, 2, 3, 4, 6, 8, 10 };
+
+    public string? SelectedBalloonFillColor
+    {
+        get => SelectedBalloon?.FillColor;
+        set { if (value is not null) ChangeSelectedBalloon(b => b.FillColor, (b, v) => b.FillColor = v, value); }
+    }
+
+    public string? SelectedBalloonOutlineColor
+    {
+        get => SelectedBalloon?.OutlineColor;
+        set { if (value is not null) ChangeSelectedBalloon(b => b.OutlineColor, (b, v) => b.OutlineColor = v, value); }
+    }
+
+    public double SelectedBalloonOutlineWidth
+    {
+        get => SelectedBalloon?.OutlineWidth ?? 0;
+        set => ChangeSelectedBalloon(b => b.OutlineWidth, (b, v) => b.OutlineWidth = v, value);
+    }
+
+    public OnomatopoeiaBackdrop SelectedBalloonBackdrop
+    {
+        get => SelectedBalloon?.Backdrop ?? OnomatopoeiaBackdrop.None;
+        set => ChangeSelectedBalloon(b => b.Backdrop, (b, v) => b.Backdrop = v, value);
+    }
+
+    public LetterEffect SelectedBalloonEffect
+    {
+        get => SelectedBalloon?.Effect ?? LetterEffect.None;
+        set => ChangeSelectedBalloon(b => b.Effect, (b, v) => b.Effect = v, value);
+    }
+
+    public bool SelectedBalloonHasShadow
+    {
+        get => SelectedBalloon?.HasShadow == true;
+        set => ChangeSelectedBalloon(b => b.HasShadow, (b, v) => b.HasShadow = v, value);
+    }
+
+    public string? SelectedBalloonBurstColor
+    {
+        get => SelectedBalloon?.BurstColor;
+        set { if (value is not null) ChangeSelectedBalloon(b => b.BurstColor, (b, v) => b.BurstColor = v, value); }
+    }
+
+    public double SelectedBalloonRotation
+    {
+        get => SelectedBalloon?.Rotation ?? 0;
+        set
+        {
+            // Como el tamaño de fuente: al arrastrar, un solo paso de deshacer al soltar.
+            if (_rotationStart is { } start)
+            {
+                start.Balloon.Rotation = value;
+            }
+            else
+            {
+                ChangeSelectedBalloon(b => b.Rotation, (b, v) => b.Rotation = v, value);
+            }
+        }
+    }
+
+    private (BalloonViewModel Balloon, double Angle)? _rotationStart;
+
+    public void BeginRotationChange()
+    {
+        if (SelectedBalloon is { } balloon)
+        {
+            _rotationStart = (balloon, balloon.Rotation);
+        }
+    }
+
+    public void EndRotationChange()
+    {
+        if (_rotationStart is not { } start)
+        {
+            return;
+        }
+        _rotationStart = null;
+
+        var balloon = start.Balloon;
+        var oldAngle = start.Angle;
+        var newAngle = balloon.Rotation;
+        if (Math.Abs(newAngle - oldAngle) < Epsilon)
+        {
+            return;
+        }
+
+        Undo.Push(new DelegateAction(
+            redo: () => balloon.Rotation = newAngle,
+            undo: () => balloon.Rotation = oldAngle));
+    }
+
     private void ChangeSelectedBalloon<T>(
         Func<BalloonViewModel, T> get, Action<BalloonViewModel, T> set, T value)
     {
@@ -1810,6 +1948,14 @@ public partial class MainWindowViewModel : ObservableObject
         OnPropertyChanged(nameof(SelectedBalloonTextAlign));
         OnPropertyChanged(nameof(SelectedBalloonHasTail));
         OnPropertyChanged(nameof(SelectedBalloonBorderWidth));
+        OnPropertyChanged(nameof(SelectedBalloonFillColor));
+        OnPropertyChanged(nameof(SelectedBalloonOutlineColor));
+        OnPropertyChanged(nameof(SelectedBalloonOutlineWidth));
+        OnPropertyChanged(nameof(SelectedBalloonBackdrop));
+        OnPropertyChanged(nameof(SelectedBalloonEffect));
+        OnPropertyChanged(nameof(SelectedBalloonHasShadow));
+        OnPropertyChanged(nameof(SelectedBalloonBurstColor));
+        OnPropertyChanged(nameof(SelectedBalloonRotation));
     }
 
     public bool CanAnchorSelectedBalloon => SelectedBalloon?.Page.Panels.Count > 0;
@@ -2073,7 +2219,8 @@ public partial class MainWindowViewModel : ObservableObject
 
     private void OnSelectedBalloonFontChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (sender is not BalloonViewModel balloon)
+        // La fuente de una onomatopeya no debe contagiarse a los bocadillos nuevos.
+        if (sender is not BalloonViewModel { IsSpeech: true } balloon)
         {
             return;
         }
@@ -2102,6 +2249,7 @@ public partial class MainWindowViewModel : ObservableObject
         CopyCommand.NotifyCanExecuteChanged();
         CutCommand.NotifyCanExecuteChanged();
         NewBalloonCommand.NotifyCanExecuteChanged();
+        NewOnomatopoeiaCommand.NotifyCanExecuteChanged();
         NewCaptionCommand.NotifyCanExecuteChanged();
         ImportImageCommand.NotifyCanExecuteChanged();
         RemoveImageCommand.NotifyCanExecuteChanged();

@@ -139,6 +139,12 @@ public partial class MainWindow : Window
     private void FontSizeSlider_DragCompleted(object sender, DragCompletedEventArgs e)
         => (DataContext as MainWindowViewModel)?.EndFontSizeChange();
 
+    private void RotationSlider_DragStarted(object sender, DragStartedEventArgs e)
+        => (DataContext as MainWindowViewModel)?.BeginRotationChange();
+
+    private void RotationSlider_DragCompleted(object sender, DragCompletedEventArgs e)
+        => (DataContext as MainWindowViewModel)?.EndRotationChange();
+
     private void Exit_Click(object sender, RoutedEventArgs e) => Close();
 
     private void About_Click(object sender, RoutedEventArgs e)

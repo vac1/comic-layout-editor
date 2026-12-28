@@ -111,7 +111,17 @@ public partial class BalloonControl : UserControl
                 // Al entrar en edición, elevar este bocadillo sobre los demás para
                 // que no tapen su barra de formato.
                 RaiseAboveSiblingsForEditing();
-                PlaceFormatBar();
+                if (Balloon.IsOnomatopoeia)
+                {
+                    // Solo texto: la barra de formato por fragmentos no le aplica.
+                    FormatBar.Visibility = Visibility.Collapsed;
+                    WordEditor.Visibility = Visibility.Visible;
+                }
+                else
+                {
+                    FormatBar.Visibility = Visibility.Visible;
+                    PlaceFormatBar();
+                }
             }
             else
             {
@@ -185,12 +195,25 @@ public partial class BalloonControl : UserControl
             _commitHookedEditor.CommitPendingEditsRequested += OnCommitPendingEditsRequested;
         }
 
+        var isWord = Balloon.IsOnomatopoeia;
+        if (isWord)
+        {
+            WordEditor.Text = Balloon.Text;
+        }
         Balloon.IsEditing = true;
 
         Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() =>
         {
-            TextEditor.Focus();
-            TextEditor.SelectAll();
+            if (isWord)
+            {
+                WordEditor.Focus();
+                WordEditor.SelectAll();
+            }
+            else
+            {
+                TextEditor.Focus();
+                TextEditor.SelectAll();
+            }
         }));
     }
 
@@ -232,7 +255,10 @@ public partial class BalloonControl : UserControl
         _editSessionActive = false;
         DetachCommitHook();
 
-        var runs = RichTextIo.FromDocument(TextEditor.Document, Balloon.Model.FontFamily, Balloon.Model.FontSize);
+        var runs = Balloon.IsOnomatopoeia
+            ? new List<TextRun> { new() { Text = WordEditor.Text } }
+            : RichTextIo.FromDocument(TextEditor.Document, Balloon.Model.FontFamily, Balloon.Model.FontSize);
+        WordEditor.Visibility = Visibility.Collapsed;
         Balloon.SetRichText(runs); // dispara RebuildDocument vía PropertyChanged(Runs)
         Editor?.CommitBalloonRichText(Balloon, _editStartRuns);
     }

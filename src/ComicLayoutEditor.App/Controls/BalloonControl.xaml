@@ -3,6 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:controls="clr-namespace:ComicLayoutEditor.App.Controls"
              xmlns:conv="clr-namespace:ComicLayoutEditor.App.Converters"
              mc:Ignorable="d"
              Width="{Binding Width}"
@@ -35,9 +36,12 @@
             <Path Data="{Binding OutlineGeometry}" Fill="White" Stroke="Black" StrokeThickness="{Binding BorderWidth}" />
         </Canvas>
 
+        <controls:OnomatopoeiaArt Visibility="{Binding IsOnomatopoeia, Converter={StaticResource BoolToVis}}" />
+
         <!-- Texto con formato (editable inline). El documento se construye en código
              desde los fragmentos del bocadillo (RichTextIo). -->
         <RichTextBox x:Name="TextEditor"
+                     Visibility="{Binding IsSpeech, Converter={StaticResource BoolToVis}}"
                      IsReadOnly="{Binding IsEditing, Converter={StaticResource InverseBool}}"
                      IsHitTestVisible="{Binding IsEditing}"
                      Background="Transparent" BorderThickness="0"
@@ -66,6 +70,14 @@
                 </ControlTemplate>
             </RichTextBox.Template>
         </RichTextBox>
+
+        <!-- Editor de la palabra de una onomatopeya (solo al editar) -->
+        <TextBox x:Name="WordEditor" Visibility="Collapsed"
+                 AcceptsReturn="True" TextAlignment="Center" VerticalAlignment="Center"
+                 MinWidth="90" FontSize="16" Padding="4"
+                 ToolTip="Enter to finish, Shift+Enter for a new line"
+                 PreviewKeyDown="TextBox_PreviewKeyDown"
+                 LostKeyboardFocus="TextBox_LostKeyboardFocus" />
 
         <!-- Cuerpo transparente para mover/seleccionar (desactivado al editar) -->
         <Thumb x:Name="MoveThumb" Cursor="SizeAll"
@@ -100,7 +112,7 @@
 
         <!-- Barra de formato de texto (solo al editar). En un Canvas para poder salir
              de la caja del bocadillo; su posición la fija PlaceFormatBar. -->
-        <Canvas Visibility="{Binding IsEditing, Converter={StaticResource BoolToVis}}">
+        <Canvas x:Name="FormatLayer" Visibility="{Binding IsEditing, Converter={StaticResource BoolToVis}}">
             <Border x:Name="FormatBar" Background="White"
                     BorderBrush="#B0B0B0" BorderThickness="1" CornerRadius="3" Padding="3"
                     SnapsToDevicePixels="True">
